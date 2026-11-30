@@ -524,6 +524,15 @@ panel gives the panes their width back.
     `XDG_STATE_HOME`. `TestGUIRestoreSession` saves, quits and restores
     with a fake `claude` on PATH that reports a session ID.
 
+## Terminal render textures
+
+- Each terminal view renders into a pool of OpenGL textures (`view.go`,
+  `pane.go`). GTK can hold a published texture after the pane disappears.
+  On widget teardown, a texture and its GPU fence stay alive until GTK
+  releases them. The release callback schedules cleanup on the GTK thread
+  with their original GL context. A widget that realizes again gets fresh
+  slots so it can draw while GTK still holds an earlier frame.
+
 ## Images and links
 
 - bunk-gui draws image cells as textured quads (`cmd/bunk-gui/images.go`).

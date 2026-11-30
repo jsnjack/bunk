@@ -245,7 +245,7 @@ func (p *Pane) realized() {
 	}
 }
 
-// unrealize frees GL objects before the view's context goes away.
+// unrealize frees GL objects the view still owns.
 func (p *Pane) unrealize() {
 	p.freeSlots(true)
 	if p.r != nil {
@@ -265,19 +265,25 @@ func (p *Pane) unmapped() {
 	p.tv.invalidate()
 }
 
-func (p *Pane) freeSlots(all bool) {
+func (p *Pane) freeSlots(unrealizing bool) {
 	for i := range p.slots {
 		s := &p.slots[i]
-		if s.tex == 0 || (!all && viewSlotBusyC(p.view, i)) {
+		if s.tex == 0 || (!unrealizing && viewSlotBusyC(p.view, i)) {
 			continue
 		}
-		if s.sync != 0 {
-			gl.DeleteSync(s.sync)
+		if !unrealizing || !viewRetireSlotC(p.view, i, s.tex, s.sync) {
+			deleteSlotTexture(s.tex, s.sync)
 		}
 		gl.DeleteFramebuffer(s.fbo)
-		gl.DeleteTexture(s.tex)
 		*s = viewSlot{}
 	}
+}
+
+func deleteSlotTexture(tex uint32, sync uintptr) {
+	if sync != 0 {
+		gl.DeleteSync(sync)
+	}
+	gl.DeleteTexture(tex)
 }
 
 // requestResize asks for a new grid size. Reflowing a full scrollback takes

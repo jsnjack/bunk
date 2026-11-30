@@ -40,12 +40,28 @@ extern int goViewRender(int id, int dw, int dh, double scale);
 extern void goViewRealized(int id);
 extern void goViewUnrealize(int id);
 extern void goViewUnmapped(int id);
+extern void goViewDeleteTexture(unsigned int tex, uintptr_t sync);
 
 #define TV_SLOTS 4
 
 typedef struct _TermView TermView;
+typedef struct _TvSlots TvSlots;
 
-typedef struct { TermView* view; int slot; } TvToken;
+typedef struct {
+	TvSlots* slots;
+	int busy;
+	GdkGLContext* retired_ctx;
+	unsigned int retired_tex;
+	uintptr_t retired_sync;
+} TvToken;
+
+// A realization owns a pool. Published textures can outlive it, even
+// while the same widget renders again with a new context and pool.
+struct _TvSlots {
+	gatomicrefcount refs;
+	GMutex lock;
+	TvToken tokens[TV_SLOTS];
+};
 
 struct _TermView {
 	GtkWidget parent_instance;
@@ -56,8 +72,7 @@ struct _TermView {
 	int dw, dh, x0, y0, lw, lh;
 	double scale, ox, oy;
 	gboolean need_render;
-	int busy[TV_SLOTS];        // 1 while GTK may still read the slot's texture
-	TvToken tokens[TV_SLOTS];
+	TvSlots* slots;
 	gulong scale_handler;
 	GdkSurface* surface;
 	GdkRGBA bg;
@@ -69,11 +84,64 @@ typedef struct { GtkWidgetClass parent_class; } TermViewClass;
 
 G_DEFINE_TYPE(TermView, term_view, GTK_TYPE_WIDGET)
 
-// The GdkTexture is gone: GSK no longer reads the slot.
+static TvSlots* tv_slots_new(void) {
+	TvSlots* slots = g_new0(TvSlots, 1);
+	g_atomic_ref_count_init(&slots->refs);
+	g_mutex_init(&slots->lock);
+	for (int i = 0; i < TV_SLOTS; i++) slots->tokens[i].slots = slots;
+	return slots;
+}
+
+static void tv_slots_unref(TvSlots* slots) {
+	if (g_atomic_ref_count_dec(&slots->refs)) {
+		g_mutex_clear(&slots->lock);
+		g_free(slots);
+	}
+}
+
+static gboolean tv_delete_retired(gpointer data) {
+	TvToken* t = data;
+	GdkGLContext* previous = gdk_gl_context_get_current();
+	if (previous) g_object_ref(previous);
+	gdk_gl_context_make_current(t->retired_ctx);
+	if (gdk_gl_context_get_current() == t->retired_ctx)
+		goViewDeleteTexture(t->retired_tex, t->retired_sync);
+	if (previous) {
+		gdk_gl_context_make_current(previous);
+		g_object_unref(previous);
+	} else {
+		gdk_gl_context_clear_current();
+	}
+	g_object_unref(t->retired_ctx);
+	tv_slots_unref(t->slots);
+	return G_SOURCE_REMOVE;
+}
+
+// GTK may release a texture off the main thread. Delete retired GL objects
+// on the main thread, where their context can be made current.
 static void tv_tex_release(gpointer data) {
 	TvToken* t = data;
-	t->view->busy[t->slot] = 0;
-	g_object_unref(t->view);
+	TvSlots* slots = t->slots;
+	g_mutex_lock(&slots->lock);
+	gboolean retired = t->retired_ctx != NULL;
+	g_atomic_int_set(&t->busy, 0);
+	g_mutex_unlock(&slots->lock);
+	if (retired) g_idle_add(tv_delete_retired, t);
+	else tv_slots_unref(slots);
+}
+
+static gboolean tv_retire_slot(TermView* v, int slot, unsigned int tex, uintptr_t sync) {
+	TvSlots* slots = v->slots;
+	TvToken* t = &slots->tokens[slot];
+	g_mutex_lock(&slots->lock);
+	gboolean held = g_atomic_int_get(&t->busy);
+	if (held) {
+		t->retired_ctx = g_object_ref(v->ctx);
+		t->retired_tex = tex;
+		t->retired_sync = sync;
+	}
+	g_mutex_unlock(&slots->lock);
+	return held;
 }
 
 static void tv_on_scale(GObject* o, GParamSpec* ps, gpointer w) {
@@ -101,7 +169,10 @@ static void term_view_realize(GtkWidget* w) {
 	// A fractional scale change (e.g. 1.25 -> 1.5) keeps the integer scale
 	// factor, so watch the surface's fractional "scale" property directly.
 	v->scale_handler = g_signal_connect(v->surface, "notify::scale", G_CALLBACK(tv_on_scale), w);
-	if (v->ctx) gdk_gl_context_make_current(v->ctx);
+	if (v->ctx) {
+		v->slots = tv_slots_new();
+		gdk_gl_context_make_current(v->ctx);
+	}
 	goViewRealized(v->id);
 }
 
@@ -114,6 +185,7 @@ static void term_view_unrealize(GtkWidget* w) {
 		gdk_gl_context_make_current(v->ctx);
 		goViewUnrealize(v->id);
 		gdk_gl_context_clear_current();
+		g_clear_pointer(&v->slots, tv_slots_unref);
 	}
 	g_clear_object(&v->ctx);
 	GTK_WIDGET_CLASS(term_view_parent_class)->unrealize(w);
@@ -186,7 +258,6 @@ static void term_view_init(TermView* v) {
 	gtk_widget_set_cursor_from_name(GTK_WIDGET(v), "text");
 	v->need_render = TRUE;
 	v->bg = (GdkRGBA){0.11f, 0.11f, 0.12f, 1.0f};
-	for (int i = 0; i < TV_SLOTS; i++) v->tokens[i] = (TvToken){v, i};
 }
 
 static GtkWidget* term_view_new(int id) {
@@ -196,7 +267,7 @@ static GtkWidget* term_view_new(int id) {
 }
 
 static void tv_make_current(TermView* v) { if (v->ctx) gdk_gl_context_make_current(v->ctx); }
-static int tv_slot_busy(TermView* v, int slot) { return v->busy[slot]; }
+static int tv_slot_busy(TermView* v, int slot) { return g_atomic_int_get(&v->slots->tokens[slot].busy); }
 static void tv_set_bg(TermView* v, float r, float g, float b) { v->bg.red = r; v->bg.green = g; v->bg.blue = b; }
 static int tv_has_ctx(TermView* v) { return v->ctx != NULL; }
 
@@ -215,13 +286,11 @@ static GdkTexture* tv_wrap_gl_texture(TermView* v, unsigned int tex, uintptr_t s
 
 // Called by Go (inside goViewRender) once the slot's texture is drawn and fenced.
 static void tv_publish(TermView* v, int slot, unsigned int tex, uintptr_t sync, int w, int h) {
-	v->busy[slot] = 1;
-	g_object_ref(v); // released with the texture
-	GdkTexture* t = tv_wrap_gl_texture(v, tex, sync, w, h, tv_tex_release, &v->tokens[slot]);
-	if (!t) {
-		v->busy[slot] = 0;
-		g_object_unref(v);
-	}
+	TvToken* token = &v->slots->tokens[slot];
+	g_atomic_int_set(&token->busy, 1);
+	g_atomic_ref_count_inc(&v->slots->refs);
+	GdkTexture* t = tv_wrap_gl_texture(v, tex, sync, w, h, tv_tex_release, token);
+	if (!t) tv_tex_release(token);
 	if (v->last) g_object_unref(v->last);
 	v->last = t;
 }
@@ -389,6 +458,9 @@ func viewHasCtxC(v cview) bool { return C.tv_has_ctx(v) != 0 }
 func viewSlotBusyC(v cview, slot int) bool {
 	return C.tv_slot_busy(v, C.int(slot)) != 0
 }
+func viewRetireSlotC(v cview, slot int, tex uint32, sync uintptr) bool {
+	return C.tv_retire_slot(v, C.int(slot), C.uint(tex), C.uintptr_t(sync)) != 0
+}
 func viewSetBGC(v cview, rgb uint32) {
 	C.tv_set_bg(v, C.float(float32(rgb>>16&0xff)/255), C.float(float32(rgb>>8&0xff)/255), C.float(float32(rgb&0xff)/255))
 }
@@ -434,6 +506,16 @@ func downloadLastC(v cview) (pix []byte, w, h int) {
 	p := C.tv_download_last(v, &cw, &ch)
 	w, h = int(cw), int(ch)
 	return takeC(p, w*h*4), w, h
+}
+
+// retainLastC holds the published texture as a GSK frame would.
+func retainLastC(v cview) (release func()) {
+	t := v.last
+	if t == nil {
+		return nil
+	}
+	C.g_object_ref(C.gpointer(t))
+	return func() { C.g_object_unref(C.gpointer(t)) }
 }
 
 // proxyLastC composites the last texture through the window's GSK renderer.

@@ -93,8 +93,10 @@ GLFN(void, glFramebufferTexture2D, (GLenum, GLenum, GLenum, GLuint, GLint))
 GLFN(GLenum, glCheckFramebufferStatus, (GLenum))
 GLFN(void, glDeleteFramebuffers, (GLsizei, const GLuint*))
 GLFN(void, glDeleteTextures, (GLsizei, const GLuint*))
+GLFN(GLboolean, glIsTexture, (GLuint))
 GLFN(void*, glFenceSync, (GLenum, GLbitfield))
 GLFN(void, glDeleteSync, (void*))
+GLFN(GLboolean, glIsSync, (void*))
 GLFN(void, glUniform1f, (GLint, GLfloat))
 GLFN(void, glUniform4f, (GLint, GLfloat, GLfloat, GLfloat, GLfloat))
 GLFN(void, glDeleteBuffers, (GLsizei, const GLuint*))
@@ -139,7 +141,7 @@ static const char* glgrid_load(void) {
 	LOAD(glGetQueryObjectui64v) LOAD(glReadPixels)
 	LOAD(glGenFramebuffers) LOAD(glBindFramebuffer) LOAD(glFramebufferTexture2D)
 	LOAD(glCheckFramebufferStatus) LOAD(glDeleteFramebuffers) LOAD(glDeleteTextures)
-	LOAD(glFenceSync) LOAD(glDeleteSync) LOAD(glUniform1f) LOAD(glDrawArrays)
+	LOAD(glIsTexture) LOAD(glFenceSync) LOAD(glDeleteSync) LOAD(glIsSync) LOAD(glUniform1f) LOAD(glDrawArrays)
 	LOAD(glUniform4f) LOAD(glTexSubImage2D)
 	LOAD(glDeleteBuffers) LOAD(glDeleteVertexArrays) LOAD(glDeleteProgram) LOAD(glDeleteQueries)
 #undef LOAD
@@ -208,8 +210,10 @@ static void w_glFramebufferTexture2D(GLenum t, GLenum a, GLenum tt, GLuint tex, 
 static GLenum w_glCheckFramebufferStatus(GLenum t) { return p_glCheckFramebufferStatus(t); }
 static void w_glDeleteFramebuffer(GLuint f) { p_glDeleteFramebuffers(1, &f); }
 static void w_glDeleteTexture(GLuint t) { p_glDeleteTextures(1, &t); }
+static GLboolean w_glIsTexture(GLuint t) { return p_glIsTexture(t); }
 static uintptr_t w_glFenceSync(void) { return (uintptr_t)p_glFenceSync(0x9117, 0); }
 static void w_glDeleteSync(uintptr_t s) { p_glDeleteSync((void*)s); }
+static GLboolean w_glIsSync(uintptr_t s) { return p_glIsSync((void*)s); }
 static void w_glUniform1f(GLint l, GLfloat a) { p_glUniform1f(l, a); }
 static void w_glDeleteBuffer(GLuint b) { p_glDeleteBuffers(1, &b); }
 static void w_glDeleteVertexArray(GLuint v) { p_glDeleteVertexArrays(1, &v); }
@@ -509,12 +513,18 @@ func DeleteFramebuffer(fb uint32) { C.w_glDeleteFramebuffer(C.GLuint(fb)) }
 // DeleteTexture deletes one texture (glDeleteTextures).
 func DeleteTexture(t uint32) { C.w_glDeleteTexture(C.GLuint(t)) }
 
+// IsTexture reports whether a texture name is live in the current context.
+func IsTexture(t uint32) bool { return C.w_glIsTexture(C.GLuint(t)) != 0 }
+
 // FenceSync inserts a GL_SYNC_GPU_COMMANDS_COMPLETE fence and returns the
 // GLsync handle as an integer (it is an opaque driver pointer).
 func FenceSync() uintptr { return uintptr(C.w_glFenceSync()) }
 
 // DeleteSync deletes a fence from FenceSync (glDeleteSync).
 func DeleteSync(s uintptr) { C.w_glDeleteSync(C.uintptr_t(s)) }
+
+// IsSync reports whether a fence is live in the current context.
+func IsSync(s uintptr) bool { return C.w_glIsSync(C.uintptr_t(s)) != 0 }
 
 // Uniform1f calls glUniform1f.
 func Uniform1f(loc int32, v float32) { C.w_glUniform1f(C.GLint(loc), C.GLfloat(v)) }

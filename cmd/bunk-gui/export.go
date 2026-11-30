@@ -1,5 +1,6 @@
 package main
 
+// #include <stdint.h>
 import "C"
 
 // Exported for the C code in shim.go and view.go. They take no GObject
@@ -59,4 +60,9 @@ func goViewUnmapped(id C.int) {
 	if p := paneByID(id); p != nil {
 		p.unmapped()
 	}
+}
+
+//export goViewDeleteTexture
+func goViewDeleteTexture(tex C.uint, sync C.uintptr_t) {
+	deleteSlotTexture(uint32(tex), uintptr(sync))
 }
