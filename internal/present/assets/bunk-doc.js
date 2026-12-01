@@ -31,7 +31,7 @@
 
   function load(name) {
     if (!loading[name]) {
-      loading[name] = new Promise(function (resolve, reject) {
+      loading[name] = exported ? unpack(name) : new Promise(function (resolve, reject) {
         var s = document.createElement('script');
         s.src = base + name;
         s.onload = function () { resolve(); };
@@ -42,11 +42,41 @@
     return loading[name];
   }
 
+  // An exported page (bunk present export) loads nothing: it holds the
+  // assets it uses, each in an element with data-bunk-asset="NAME".
+  // Stylesheets are <style> elements, and scripts either ran inline or
+  // are gzipped base64 in a <script type="application/x-bunk-asset">,
+  // which unpack runs.
+  var exported = !!document.querySelector('meta[name="bunk-export"]');
+
+  function held(name) {
+    return document.querySelector('[data-bunk-asset="' + name + '"]');
+  }
+
+  function unpack(name) {
+    var el = held(name);
+    if (!el) return Promise.reject(new Error('this copy of the page does not hold ' + name));
+    if (el.type !== 'application/x-bunk-asset') return Promise.resolve();
+    try {
+      var bin = atob(el.textContent.replace(/\s+/g, ''));
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+      return new Response(stream).text().then(function (code) {
+        var s = document.createElement('script');
+        s.text = code;
+        document.head.appendChild(s);
+      });
+    } catch (err) {
+      return Promise.reject(err);
+    }
+  }
+
   // style adds KaTeX's stylesheet once, unless the page links it already,
   // as a rendered Markdown page does. Without it KaTeX's MathML copy of
-  // each formula shows beside the formula.
+  // each formula shows beside the formula. An exported page holds it.
   function style() {
-    if (document.querySelector('link[href$="katex/katex.min.css"]')) return;
+    if (exported || document.querySelector('link[href$="katex/katex.min.css"]')) return;
     var l = document.createElement('link');
     l.rel = 'stylesheet';
     l.href = base + 'katex/katex.min.css';
@@ -262,8 +292,10 @@
     });
   }
 
-  // codeStyle links highlight.js's GitHub style of the page's darkness.
+  // codeStyle links highlight.js's GitHub style of the page's darkness. An
+  // exported page holds both, each for its colour scheme.
   function codeStyle() {
+    if (exported) return;
     var l = document.getElementById('bunk-hljs-style');
     if (!l) {
       l = make('link');
@@ -931,7 +963,8 @@
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(function () {
-        note('Copied the reply. Paste it into the agent.');
+        // A reader of an exported page may have no agent to paste it to.
+        note(exported ? 'Copied: ' + text : 'Copied the reply. Paste it into the agent.');
       }, function () {
         note('Reply: ' + text);
       });

@@ -95,6 +95,9 @@ Agents can show you what they wrote in a panel beside the tab's panes
   tab's documents and opens the shown one in the browser.
 - "Open in the browser" shows the document light or dark as your system is
   set, and the open page follows the agent's edits.
+- "Save to share…", or `bunk present export FILE`, saves one HTML file that
+  shows the document with its styles, diagrams, charts and interactivity in
+  anyone's browser, without bunk or the network.
 - Click into the document, and Ctrl+F finds in it while the text size keys
   zoom it, without changing the terminal's text. F12 there gives the
   document the whole tab, and F12 again brings the panes back.

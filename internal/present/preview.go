@@ -112,7 +112,7 @@ func renderPreview(name string, kind Kind, src []byte, opts Options, baseHref st
 	var b bytes.Buffer
 	b.WriteString("<!doctype html>\n<html lang=\"en\">\n<head>\n")
 	fmt.Fprintf(&b, "<meta http-equiv=\"Content-Security-Policy\" content=\"%s\">\n",
-		html.EscapeString(contentSecurityPolicy(opts.AssetBase, baseHref != "")))
+		html.EscapeString(opts.csp(baseHref != "")))
 	b.WriteString("<meta charset=\"utf-8\">\n")
 	if baseHref != "" {
 		fmt.Fprintf(&b, "<base href=\"%s\">\n", html.EscapeString(baseHref))

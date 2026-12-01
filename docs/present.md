@@ -62,7 +62,9 @@ stays while the window resizes.
 - The line at the bottom says when the document last reloaded, how many
   sections changed and where the file is, or why it could not be shown.
   Click "Copy path" beside it to copy the open file's absolute path so you
-  can paste it into another agent's input.
+  can paste it into another agent's input. "Save to share…" beside it
+  saves one HTML file of a document or text file for people without bunk
+  ([Sharing a document](#sharing-a-document)).
 - A Markdown document reloads in place: the panel keeps the heading you
   were reading at the top and marks the headings whose sections changed.
   The marks fade at the next change. An HTML page loads again and scrolls
@@ -123,6 +125,7 @@ anywhere by itself.
 
 ```
 bunk present FILE[#HEADING-ID]
+bunk present export FILE [OUT.html]
 bunk present --hook AGENT -
 bunk present --session-start AGENT -
 bunk present skill | status | install AGENT
@@ -205,6 +208,59 @@ present` opened outside bunk-gui shows the file as it was. Other HTML pages and
 other files open as they are. bunk
 starts `gio open`, else `xdg-open` (`open` on macOS), in a session of its
 own and discards its output.
+
+## Sharing a document
+
+"Save to share…" at the bottom of the panel, or `bunk present export FILE
+[OUT.html]`, writes one HTML file of a Markdown, HTML or text file for
+people who have no bunk. It shows the document as the panel does, with
+its styles and its interactivity: diagrams, charts, graphs, math,
+highlighted code, sortable tables, tabs, steps and the zoomed view of a
+diagram. It opens in any current browser, from disk and without the
+network, so you can send it by mail, in a chat or on a shared drive.
+
+The file holds:
+
+- bunk's stylesheet and page runtime;
+- the libraries the page uses (Mermaid, ECharts, Graphviz, KaTeX with
+  its fonts, D3, highlight.js), gzipped in base64, which the runtime
+  unpacks only when the page draws with one;
+- the images, scripts and stylesheets beside the document that the page
+  loads, by the panel's rules: nothing hidden and nothing outside the
+  document's directory;
+- the theme's colours for its darkness and bunk's default colours for the
+  other, so the page follows the reader's light or dark setting and
+  prints light, as a page in a browser does.
+
+A page without libraries comes to about 60 KB, a report with a Mermaid
+diagram and a chart to about 1.5 MB, and a page that uses every library
+to about 2.8 MB.
+
+Some things stay out, and bunk names them: the command prints a
+`Not included:` line for each, and the panel's toast lists them. Links to
+other files stay links, which do not work for the reader. Video and
+audio, image sets (`srcset`), and files the panel would not serve stay
+out too. The file's Content-Security-Policy lets it load nothing, so an
+image from the web does not show, as in the panel.
+
+A reply button copies its text to the clipboard (`Copied: …`), as in a
+browser, so the reader can send it to you.
+
+The panel offers `NAME.share.html` beside the document in a save dialog
+and uses the panel's theme. The command writes there unless you name
+OUT, uses bunk's default colours, and prints the file's size:
+
+```
+$ bunk present export docs/report.md
+Wrote docs/report.share.html (1.5 MB): it shows docs/report.md in any browser, with no network.
+Not included: spec.md (a link to another file)
+```
+
+The page's own scripts that wait (`defer`, `async`) run at the end of
+the body, because an inline script cannot wait; a module stays where it
+is. A script or stylesheet whose text would end its element early, such as
+one containing `</script>`, loads from a `data:` URL instead. Browsers run
+it, but the panel's policy refuses it when you open the file in the panel.
 
 ## Formats
 

@@ -7,6 +7,7 @@ package present
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"html"
 	"net/url"
@@ -168,6 +169,20 @@ type Options struct {
 	// Live loads bunk-live.js, which reloads a browser copy when bunk-gui
 	// writes it again (WriteStandalone).
 	Live bool
+
+	// policy replaces the page's Content-Security-Policy (Export).
+	policy string
+	// untitled is the title of a document without a heading, when Title
+	// is empty.
+	untitled string
+}
+
+// csp is the Content-Security-Policy of a page that opts describe.
+func (opts Options) csp(withBase bool) string {
+	if opts.policy != "" {
+		return opts.policy
+	}
+	return contentSecurityPolicy(opts.AssetBase, withBase)
 }
 
 // The page's own assets. The runtime loads KaTeX's and Mermaid's scripts
@@ -209,10 +224,7 @@ func renderPage(src []byte, opts Options, baseHref string) ([]byte, error) {
 		return nil, err
 	}
 	theme := opts.Theme.filled()
-	title := opts.Title
-	if title == "" {
-		title = doc.title
-	}
+	title := cmp.Or(opts.Title, doc.title, opts.untitled)
 	// The page names its theme for the runtime, unless it follows the
 	// system: then the runtime reads --bunk-dark, which the scheme sets.
 	mode := ""
@@ -228,7 +240,7 @@ func renderPage(src []byte, opts Options, baseHref string) ([]byte, error) {
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "<!doctype html>\n<html lang=\"en\"%s>\n<head>\n", mode)
 	fmt.Fprintf(&b, "<meta http-equiv=\"Content-Security-Policy\" content=\"%s\">\n",
-		html.EscapeString(contentSecurityPolicy(opts.AssetBase, baseHref != "")))
+		html.EscapeString(opts.csp(baseHref != "")))
 	b.WriteString("<meta charset=\"utf-8\">\n")
 	b.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
 	if baseHref != "" {

@@ -1103,3 +1103,61 @@ func TestPresentAnchor(t *testing.T) {
 		t.Error("a file named after a heading that cannot be an id was found")
 	}
 }
+
+// TestPresentExport: "present export" writes one file that holds the
+// document, beside it or where the user says, and lists what stays out.
+func TestPresentExport(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	plan := filepath.Join(dir, "plan.md")
+	shot := filepath.Join(dir, "shot.png")
+	for name, content := range map[string]string{plan: "# Plan\n\nSee [the spec](spec.md).\n", shot: "\x89PNG\r\n\x1a\n"} {
+		if err := os.WriteFile(name, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	custom := filepath.Join(dir, "for-the-team.html")
+	for _, tc := range []struct {
+		name   string
+		args   []string
+		code   int
+		stdout string // substring; "" means no output at all
+		stderr string // substring; "" means no output at all
+		wrote  string
+	}{
+		{name: "beside the document", args: []string{"export", plan}, wrote: filepath.Join(dir, "plan.share.html"),
+			stdout: "Wrote " + filepath.Join(dir, "plan.share.html") + " (", stderr: ""},
+		{name: "where the user says", args: []string{"export", plan, custom}, wrote: custom,
+			stdout: "): it shows " + plan + " in any browser, with no network.\nNot included: spec.md (a link to another file)\n"},
+		{name: "an image", args: []string{"export", shot}, code: 1, stderr: "cannot export " + shot + ": only documents and text"},
+		{name: "missing", args: []string{"export", filepath.Join(dir, "gone.md")}, code: 1, stderr: "cannot read"},
+		{name: "onto itself", args: []string{"export", plan, plan}, code: 1, stderr: "is the document itself"},
+		{name: "no file", args: []string{"export"}, code: 1, stderr: "unexpected arguments"},
+		{name: "too many", args: []string{"export", plan, custom, custom}, code: 1, stderr: "unexpected arguments"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			code := runPresent("bunk", tc.args, nil, nil, &stdout, &stderr)
+			if code != tc.code {
+				t.Fatalf("exit %d, want %d (stdout %q, stderr %q)", code, tc.code, stdout.String(), stderr.String())
+			}
+			for _, out := range []struct {
+				name, got, want string
+			}{{"stdout", stdout.String(), tc.stdout}, {"stderr", stderr.String(), tc.stderr}} {
+				if (out.want == "") != (out.got == "") || !strings.Contains(out.got, out.want) {
+					t.Fatalf("%s = %q, want %q", out.name, out.got, out.want)
+				}
+			}
+			if tc.wrote == "" {
+				return
+			}
+			page, err := os.ReadFile(tc.wrote)
+			if err != nil || !bytes.Contains(page, []byte(`<meta name="bunk-export">`)) || !bytes.Contains(page, []byte("<title>Plan</title>")) {
+				t.Fatalf("%s: %v, %.200q", tc.wrote, err, page)
+			}
+		})
+	}
+	if got, err := os.ReadFile(plan); err != nil || string(got) != "# Plan\n\nSee [the spec](spec.md).\n" {
+		t.Errorf("the document changed: %q, %v", got, err)
+	}
+}

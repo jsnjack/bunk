@@ -27,6 +27,7 @@ import (
 // presentUsage is the help text; %[1]s is the program name, bunk or
 // bunk-gui. Agents read it, so it stays short and exact.
 const presentUsage = `usage: %[1]s present FILE[#HEADING-ID]
+       %[1]s present export FILE [OUT.html]
        %[1]s present --hook AGENT -
        %[1]s present --session-start AGENT -
        %[1]s present skill | status | install AGENT
@@ -81,6 +82,15 @@ reply button. It arrives as the agent's next input:
   the user's question
 Answer it, and edit the file in place when asked: the panel reloads.
 
+export FILE [OUT.html]
+                 writes one HTML file of a Markdown, HTML or text file
+                 for the user to send to others: it shows the file with
+                 its styles and interactivity in any browser, with no
+                 network and without bunk. bunk's styles and scripts, the
+                 libraries the page uses, and the images, scripts and
+                 stylesheets beside the file go inside; links to other
+                 files and video stay out, and it lists them. OUT
+                 defaults to FILE's name with .share.html, beside it.
 --hook AGENT -   reads the JSON input of a tool hook of claude, codex or
                  copilot from stdin and offers bunk-gui the Markdown and
                  HTML files the tool call wrote whole, not the ones it
@@ -134,6 +144,10 @@ func runPresent(prog string, args, env []string, stdin io.Reader, stdout, stderr
 			write(stdout, skillStatus(prog, envDirs(env)))
 			return 0
 		}
+	case "export":
+		if len(args) == 2 || len(args) == 3 {
+			return exportFile(prog, args[1:], stdout, stderr)
+		}
 	case "install":
 		if len(args) == 2 {
 			return installSkill(prog, args[1], envDirs(env), stdout, stderr)
@@ -147,6 +161,40 @@ func runPresent(prog string, args, env []string, stdin io.Reader, stdout, stderr
 	}
 	write(stderr, fmt.Sprintf("%s present: unexpected arguments %q\n\n%s", prog, args, help))
 	return exitError
+}
+
+// exportFile runs "export FILE [OUT]": one HTML file of FILE that works
+// on its own (present.Export), in bunk's default colours.
+func exportFile(prog string, args []string, stdout, stderr io.Writer) int {
+	path, err := filepath.Abs(args[0])
+	if err != nil {
+		write(stderr, fmt.Sprintf("%s present: %s: %v\n", prog, args[0], err))
+		return exitError
+	}
+	out := present.ExportName(path)
+	if len(args) == 2 {
+		if out, err = filepath.Abs(args[1]); err != nil {
+			write(stderr, fmt.Sprintf("%s present: %s: %v\n", prog, args[1], err))
+			return exitError
+		}
+	}
+	name := displayPath(path)
+	if err := readableFile(path); err != nil {
+		write(stderr, fmt.Sprintf("%s present: cannot read %s: %v\n", prog, name, err))
+		return exitError
+	}
+	res, err := present.Export(path, out, present.DefaultTheme())
+	if err != nil {
+		write(stderr, fmt.Sprintf("%s present: cannot export %s: %v\n", prog, name, err))
+		return exitError
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "Wrote %s (%s): it shows %s in any browser, with no network.\n", displayPath(out), res.SizeText(), name)
+	for _, left := range res.Left {
+		fmt.Fprintf(&b, "Not included: %s\n", left)
+	}
+	write(stdout, b.String())
+	return 0
 }
 
 // progName names the program after os.Args[0], else "bunk".

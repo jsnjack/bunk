@@ -102,16 +102,17 @@ type panelDoc struct {
 
 // panel is a tab's document panel.
 type panel struct {
-	app     *App
-	tab     *Tab
-	box     *gtk.Box
-	pick    *gtk.DropDown
-	status  *gtk.Label
-	copyBtn *gtk.Button
-	askBtn  *gtk.Button
-	view    *webView
-	docs    []*panelDoc
-	cur     *panelDoc
+	app      *App
+	tab      *Tab
+	box      *gtk.Box
+	pick     *gtk.DropDown
+	status   *gtk.Label
+	copyBtn  *gtk.Button
+	shareBtn *gtk.Button
+	askBtn   *gtk.Button
+	view     *webView
+	docs     []*panelDoc
+	cur      *panelDoc
 	// home: the Documents page is shown (documents.go); cur is nil.
 	home  bool
 	open  bool
@@ -271,6 +272,13 @@ func (a *App) newPanel(t *Tab) *panel {
 	pn.copyBtn.SetVisible(false)
 	pn.copyBtn.ConnectClicked(pn.copyPath)
 	footer.Append(pn.copyBtn)
+	pn.shareBtn = gtk.NewButtonWithLabel("Save to share…")
+	pn.shareBtn.AddCSSClass("flat")
+	pn.shareBtn.SetTooltipText("Save one HTML file that shows this document, with its styles and interactivity, in any browser")
+	pn.shareBtn.SetFocusOnClick(false)
+	pn.shareBtn.SetVisible(false)
+	pn.shareBtn.ConnectClicked(pn.pickExport)
+	footer.Append(pn.shareBtn)
 	pn.box.Append(footer)
 
 	t.page.SetEndChild(pn.box)
@@ -696,6 +704,7 @@ func (pn *panel) docLabel(d *panelDoc) string {
 func (pn *panel) updateStatus() {
 	d := pn.cur
 	pn.copyBtn.SetVisible(d != nil)
+	pn.shareBtn.SetVisible(d != nil && present.Exportable(d.kind))
 	switch {
 	case d == nil && pn.home:
 		pn.status.SetText("Documents shown before: click one to show it in this tab")
@@ -1229,6 +1238,73 @@ func (pn *panel) copyPath() {
 		clipboard(false).SetText(d.path)
 		pn.app.toast("File path copied")
 	}
+}
+
+// pickExport asks where to save the shown document's copy to share, with
+// a file dialog that offers NAME.share.html beside it.
+func (pn *panel) pickExport() {
+	d, a := pn.cur, pn.app
+	if d == nil || a.finished {
+		return
+	}
+	dlg := gtk.NewFileDialog()
+	dlg.SetTitle("Save a copy to share")
+	dlg.SetAcceptLabel("Save")
+	name := present.ExportName(d.path)
+	dlg.SetInitialFolder(gio.NewFileForPath(filepath.Dir(name)))
+	dlg.SetInitialName(filepath.Base(name))
+	a.openDialog = true
+	dlg.Save(context.Background(), &a.win.Window, func(res gio.AsyncResulter) {
+		a.openDialog = false
+		f, err := dlg.SaveFinish(res)
+		if err != nil || f == nil || f.Object == nil {
+			slog.Debug("present: save dialog", "err", err) // dismissed
+			return
+		}
+		out := f.Path()
+		if out == "" {
+			a.toast("Cannot save to " + f.Basename() + ": not a local file")
+			return
+		}
+		pn.export(d, out)
+	})
+}
+
+// export writes the copy of d to share to out (present.Export), off the
+// main loop, in the panel's colours, and says how it went.
+func (pn *panel) export(d *panelDoc, out string) {
+	a, path, theme := pn.app, d.path, pn.app.presentTheme()
+	go func() {
+		res, err := present.Export(path, out, theme)
+		coreglib.IdleAdd(func() {
+			if a.finished {
+				return
+			}
+			if err != nil {
+				a.toast("Could not save " + filepath.Base(out) + ": " + err.Error())
+				return
+			}
+			a.toast(exportToast(filepath.Base(out), res))
+		})
+	}()
+}
+
+// exportToast says where the copy to share went and names what stayed
+// out of it.
+func exportToast(name string, res present.Exported) string {
+	text := "Saved " + name + " (" + res.SizeText() + "): it opens in any browser"
+	if len(res.Left) == 0 {
+		return text
+	}
+	var left []string
+	for _, l := range res.Left {
+		l, _, _ = strings.Cut(l, " (")
+		left = append(left, l)
+	}
+	if len(left) > 3 {
+		left = append(left[:3], fmt.Sprintf("%d more", len(left)-3))
+	}
+	return text + ". Not included: " + strings.Join(left, ", ")
 }
 
 // openExternal opens the shown document in the default browser. Markdown,
@@ -1788,6 +1864,15 @@ func (a *App) presentStep(verb, arg string) error {
 		pn.view.kill()
 	case "present-browser":
 		pn.openExternal()
+	case "present-export":
+		// The copy to share of the shown document, as the save dialog
+		// writes it, to arg relative to the document's directory.
+		if d := pn.cur; d != nil {
+			if !filepath.IsAbs(arg) {
+				arg = filepath.Join(filepath.Dir(d.path), arg)
+			}
+			pn.export(d, arg)
+		}
 	case "present-back":
 		pn.back()
 	case "present-focus":

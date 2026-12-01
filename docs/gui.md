@@ -278,6 +278,19 @@ panel gives the panes their width back.
   `version.js` (`bunkVersion("…")`) with every page, and the copy's
   `bunk-live.js` loads it as a script every 1.5 s, since a file: page
   cannot fetch, and reloads when the version changes.
+- "Save to share…" (`pickExport`, a GtkFileDialog that offers
+  `present.ExportName`) and `bunk present export` write a copy that holds
+  everything (`present.Export`): bunk-doc.js and the stylesheets inline,
+  each with `data-bunk-asset`, and the libraries the page names
+  (`libraryUse`, matched on the page and its own scripts, not on asset
+  URLs) as gzipped base64 in `<script type="application/x-bunk-asset">`.
+  `<meta name="bunk-export">` turns the runtime's `load` into `unpack`
+  (`DecompressionStream`, then the code as an inline script), so the copy
+  works under `htmlCSP` too, which allows inline scripts but not `data:`
+  ones. Its own policy (`exportCSP`) allows nothing from outside. Images
+  become `data:` URLs; files go by `present.DocFile`, the panel's own
+  rule. `TestGUIPresentExport` draws both kinds of copy in the panel from
+  another directory.
 - Pages for a browser follow the system's colour scheme
   (`present.Options.System`): the panel's theme for its own darkness and
   bunk's default theme for the other, the dark one under

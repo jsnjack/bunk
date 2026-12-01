@@ -1306,3 +1306,70 @@ func TestGUIPresentFocus(t *testing.T) {
 		t.Errorf("the hidden pane went from %d to %d columns", c0, c1)
 	}
 }
+
+// TestGUIPresentExport: the copy to share of a document holds everything
+// its page loads. Saved into another directory and shown from there, a
+// Markdown report draws its diagram, chart, math and image, and an HTML
+// page its graph, highlighted code, tabs and the D3 that its own script
+// file asks for, with no problem and nothing blocked. The toast names what
+// stayed out.
+func TestGUIPresentExport(t *testing.T) {
+	t.Parallel()
+	var dot bytes.Buffer
+	if err := png.Encode(&dot, image.NewGray(image.Rect(0, 0, 3, 2))); err != nil {
+		t.Fatal(err)
+	}
+	g := runGUI(t, scenario{
+		cost: 2,
+		args: []string{"--size", "100x30"},
+		files: map[string]string{
+			"report.md": "# Report\n\nMath $x^2$.\n\n```mermaid\nflowchart TD\n  A --> B\n```\n\n" +
+				"```chart\n{\"xAxis\":{\"type\":\"category\",\"data\":[\"a\",\"b\"]},\"yAxis\":{},\"series\":[{\"type\":\"bar\",\"data\":[1,2]}]}\n```\n\n" +
+				"![dot](img/dot.png) and [the spec](spec.md).\n",
+			"img/dot.png": dot.String(),
+			"page.html": `<!doctype html><html><head><title>Page</title>
+<link rel="stylesheet" href="bunk-present://assets/bunk-doc.css">
+<script src="bunk-present://assets/bunk-doc.js" defer></script>
+<script src="app.js" defer></script>
+</head><body><article id="bunk-doc"><h1 id="page">Page</h1>
+<pre class="bunk-graphviz">digraph { a -> b }</pre>
+<pre><code class="language-go">package main</code></pre>
+<div class="bunk-tabs"><section data-title="One">1</section><section data-title="Two">2</section></div>
+<p id="d3out"></p></article></body></html>`,
+			"app.js":        "document.addEventListener('DOMContentLoaded', function () { bunkDoc.use('d3').then(function (d3) { d3.select('#d3out').text('d3 ' + d3.version); }); });",
+			"shared/README": "the copies go here, away from the files they came from\n",
+		},
+		script: []string{
+			"maximize", "wait window.maximized=true focused.line=$",
+			"present report.md",
+			"wait tab.1.panel.docs.0.loaded=true",
+			"present-export shared/report.html",
+			`wait last_toast~"Saved report.html (" last_toast~"Not included: spec.md"`,
+			"present shared/report.html check",
+			"wait tab.1.panel.current=1 tab.1.panel.checked!=null",
+			"present-wait document.querySelector('pre.mermaid svg') && document.querySelector('.katex') && " +
+				"document.querySelector('.bunk-chart-box svg') && document.querySelector('#bunk-doc img').naturalWidth === 3",
+			"snap report",
+			"present page.html",
+			"wait tab.1.panel.current=2 tab.1.panel.docs.2.loaded=true",
+			"present-export shared/page.html",
+			`wait last_toast~"Saved page.html ("`,
+			"present shared/page.html check",
+			"wait tab.1.panel.current=3 tab.1.panel.checked!=null",
+			"present-wait document.querySelector('pre.bunk-graphviz svg') && document.querySelector('code .hljs-keyword') && " +
+				"document.querySelectorAll('[role=tab]').length === 2 && /^d3 7\\./.test(document.getElementById('d3out').textContent)",
+			"snap page",
+			"quit",
+		},
+	})
+	for _, label := range []string{"report", "page"} {
+		pn := g.snap(label).Tabs[0].Panel
+		if pn.Checked == nil || len(*pn.Checked) != 0 || len(pn.Docs[pn.Current].Problems) != 0 {
+			t.Errorf("%s: problems %v, then %q; status %q", label, pn.Checked, pn.Docs[pn.Current].Problems, pn.Status)
+		}
+	}
+	page, err := os.ReadFile(filepath.Join(g.dir, "shared", "report.html"))
+	if err != nil || !bytes.Contains(page, []byte(`<meta name="bunk-export">`)) {
+		t.Errorf("shared/report.html: %v, %.200q", err, page)
+	}
+}
