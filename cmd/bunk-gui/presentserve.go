@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"io/fs"
 	"mime"
@@ -38,8 +37,8 @@ const assetSource = presentScheme + "://assets"
 const previewQuery = "bunk-preview"
 
 var (
-	errNotFound = errors.New("not found")
-	errRefused  = errors.New("refused")
+	errNotFound = present.ErrNotFound
+	errRefused  = present.ErrRefused
 )
 
 // serveScheme answers a bunk-present request of view v:
@@ -127,7 +126,7 @@ func (a *App) schemeJob(v *webView, raw string) (func() (served, error), error) 
 // HTML with its policy and the theme's colours, and with preview set the
 // preview page of a file that has one.
 func docServed(doc, rel string, theme present.Theme, preview bool) (served, error) {
-	file, err := docFile(doc, rel)
+	file, err := present.DocFile(doc, rel)
 	if err != nil {
 		return served{}, err
 	}
@@ -163,57 +162,6 @@ func docServed(doc, rel string, theme present.Theme, preview bool) (served, erro
 		return served{data: page, ctype: "text/html; charset=utf-8", csp: htmlCSP}, nil
 	}
 	return served{data: src, ctype: contentType(file), csp: htmlCSP}, nil
-}
-
-// docFile is the file rel names in the directory of the document at doc.
-// It refuses hidden files and directories, anything outside the directory
-// (symbolic links included), and every file but the document itself when
-// the document lies in the home directory or the root, where its
-// neighbours would be the user's private files.
-func docFile(doc, rel string) (string, error) {
-	dir := filepath.Dir(doc)
-	if rel == "" {
-		rel = filepath.Base(doc)
-	}
-	file := filepath.Join(dir, filepath.FromSlash(rel))
-	if file == doc {
-		return file, nil
-	}
-	for _, part := range strings.Split(rel, "/") {
-		if strings.HasPrefix(part, ".") {
-			return "", errRefused
-		}
-	}
-	realDir, err := filepath.EvalSymlinks(dir)
-	if err != nil {
-		return "", errNotFound
-	}
-	// Resolved, so that another path to the home directory, through a
-	// symbolic link such as Fedora Atomic's /home, counts as well.
-	if realDir == "/" || realDir == realHome() {
-		return "", errRefused
-	}
-	real, err := filepath.EvalSymlinks(file)
-	if err != nil {
-		return "", errNotFound
-	}
-	if !strings.HasPrefix(real, realDir+string(filepath.Separator)) {
-		return "", errRefused
-	}
-	return file, nil
-}
-
-// realHome is the home directory with symbolic links resolved, or "".
-func realHome() string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	real, err := filepath.EvalSymlinks(home)
-	if err != nil {
-		return ""
-	}
-	return real
 }
 
 func readCapped(file string) ([]byte, error) {

@@ -600,7 +600,7 @@ func (pn *panel) back() {
 // beside a document in the home directory or /. frag is the id of the
 // heading to scroll to.
 func (pn *panel) follow(from *panelDoc, rel, frag string) {
-	file, err := docFile(from.path, rel)
+	file, err := present.DocFile(from.path, rel)
 	if err != nil {
 		pn.app.toast("Cannot open " + path.Base(rel) + ": the panel shows only files beside the document")
 		return

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,56 +54,6 @@ func TestDisplayPath(t *testing.T) {
 	for _, c := range cases {
 		if got := displayPath(c.path, c.cwd); got != c.want {
 			t.Errorf("displayPath(%q, %q) = %q, want %q", c.path, c.cwd, got, c.want)
-		}
-	}
-}
-
-// TestDocFile: a document's page reads its own directory, and nothing
-// hidden, nothing outside it and nothing beside a document in the home
-// directory, whichever path leads there.
-func TestDocFile(t *testing.T) {
-	root := t.TempDir()
-	t.Setenv("HOME", filepath.Join(root, "home"))
-	dir := filepath.Join(root, "proj", "docs")
-	outside := filepath.Join(root, "secret.txt")
-	homeDoc := filepath.Join(root, "home", "notes.html")
-	for _, f := range []string{filepath.Join(dir, "plan.md"), filepath.Join(dir, "img", "a.png"), filepath.Join(dir, ".env"),
-		filepath.Join(dir, ".git", "config"), outside, homeDoc, filepath.Join(root, "home", "id_rsa")} {
-		must(t, os.MkdirAll(filepath.Dir(f), 0o755))
-		must(t, os.WriteFile(f, []byte("x"), 0o600))
-	}
-	must(t, os.Symlink(outside, filepath.Join(dir, "link.txt")))
-	must(t, os.Symlink(filepath.Join(dir, "img"), filepath.Join(dir, "pics")))
-	// Another path to the home directory, as /home is on Fedora Atomic.
-	must(t, os.Symlink(filepath.Join(root, "home"), filepath.Join(root, "alias")))
-	aliasDoc := filepath.Join(root, "alias", "notes.html")
-	doc := filepath.Join(dir, "plan.md")
-	cases := []struct {
-		doc, rel string
-		err      error
-	}{
-		{doc, "", nil},
-		{doc, "plan.md", nil},
-		{doc, "img/a.png", nil},
-		{doc, "pics/a.png", nil}, // a link that stays inside
-		{doc, ".env", errRefused},
-		{doc, ".git/config", errRefused},
-		{doc, "link.txt", errRefused},
-		{doc, "../../secret.txt", errRefused},
-		{doc, "missing.png", errNotFound},
-		{homeDoc, "", nil},
-		{homeDoc, "notes.html", nil},
-		{homeDoc, "id_rsa", errRefused},
-		{aliasDoc, "", nil},
-		{aliasDoc, "id_rsa", errRefused},
-	}
-	for _, c := range cases {
-		got, err := docFile(c.doc, c.rel)
-		if !errors.Is(err, c.err) {
-			t.Errorf("docFile(%s, %q) = %q, %v; want %v", filepath.Base(c.doc), c.rel, got, err, c.err)
-		}
-		if err == nil && !strings.HasPrefix(got, filepath.Dir(c.doc)+"/") {
-			t.Errorf("docFile(%s, %q) = %q, outside the document's directory", filepath.Base(c.doc), c.rel, got)
 		}
 	}
 }
