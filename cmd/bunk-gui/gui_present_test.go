@@ -616,6 +616,47 @@ func TestGUIPresentPick(t *testing.T) {
 	})
 }
 
+func TestGUIPresentCopyPath(t *testing.T) {
+	t.Parallel()
+	const first, second = "report.html", "handoff notes/rollout.md"
+	g := runGUI(t, scenario{
+		cost: 2,
+		args: []string{"--size", "100x30"},
+		files: map[string]string{
+			first:  "<!doctype html><title>Report</title><h1>Report</h1>",
+			second: "# Rollout\n",
+		},
+		script: []string{
+			"maximize", "wait window.maximized=true focused.line=$",
+			"present " + first,
+			"wait tab.1.panel.docs.0.loaded=true",
+			"ptr-at button Copy path", "ptr-click",
+			"wait last_toast=\"File path copied\"",
+			"snap report",
+			"preview " + second,
+			"wait tab.1.panel.current=1 tab.1.panel.docs.1.loaded=true",
+			"ptr-at button Copy path", "ptr-click",
+			"wait input",
+			"snap rollout",
+			"quit",
+		},
+	})
+	for _, check := range []struct{ snap, name string }{
+		{"report", first},
+		{"rollout", second},
+	} {
+		got := g.snap(check.snap).Clipboard
+		t.Run(check.snap, func(t *testing.T) {
+			if got == nil {
+				t.Fatal("could not read clipboard")
+			}
+			if want := filepath.Join(g.dir, check.name); *got != want {
+				t.Errorf("clipboard = %q, want %q", *got, want)
+			}
+		})
+	}
+}
+
 // TestGUIPresentProblems checks documents as "bunk present" does: the
 // check gets the page's problems once it has drawn, and the status line
 // counts them. A Markdown document reports a diagram and a formula that

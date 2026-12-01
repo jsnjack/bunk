@@ -61,6 +61,8 @@ stays while the window resizes.
   them in `[keys]`.
 - The line at the bottom says when the document last reloaded, how many
   sections changed and where the file is, or why it could not be shown.
+  Click "Copy path" beside it to copy the open file's absolute path so you
+  can paste it into another agent's input.
 - A Markdown document reloads in place: the panel keeps the heading you
   were reading at the top and marks the headings whose sections changed.
   The marks fade at the next change. An HTML page loads again and scrolls

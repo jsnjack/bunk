@@ -102,15 +102,16 @@ type panelDoc struct {
 
 // panel is a tab's document panel.
 type panel struct {
-	app    *App
-	tab    *Tab
-	box    *gtk.Box
-	pick   *gtk.DropDown
-	status *gtk.Label
-	askBtn *gtk.Button
-	view   *webView
-	docs   []*panelDoc
-	cur    *panelDoc
+	app     *App
+	tab     *Tab
+	box     *gtk.Box
+	pick    *gtk.DropDown
+	status  *gtk.Label
+	copyBtn *gtk.Button
+	askBtn  *gtk.Button
+	view    *webView
+	docs    []*panelDoc
+	cur     *panelDoc
 	// home: the Documents page is shown (documents.go); cur is nil.
 	home  bool
 	open  bool
@@ -256,11 +257,21 @@ func (a *App) newPanel(t *Tab) *panel {
 
 	pn.box.Append(pn.overlay)
 
+	footer := gtk.NewBox(gtk.OrientationHorizontal, 4)
+	footer.AddCSSClass("bunk-panel-status")
 	pn.status = gtk.NewLabel("")
-	pn.status.AddCSSClass("bunk-panel-status")
+	pn.status.SetHExpand(true)
 	pn.status.SetXAlign(0)
 	pn.status.SetEllipsize(pango.EllipsizeEnd)
-	pn.box.Append(pn.status)
+	footer.Append(pn.status)
+	pn.copyBtn = gtk.NewButtonWithLabel("Copy path")
+	pn.copyBtn.AddCSSClass("flat")
+	pn.copyBtn.SetTooltipText("Copy the absolute path of this file")
+	pn.copyBtn.SetFocusOnClick(false)
+	pn.copyBtn.SetVisible(false)
+	pn.copyBtn.ConnectClicked(pn.copyPath)
+	footer.Append(pn.copyBtn)
+	pn.box.Append(footer)
 
 	t.page.SetEndChild(pn.box)
 	t.page.NotifyProperty("position", func() {
@@ -684,6 +695,7 @@ func (pn *panel) docLabel(d *panelDoc) string {
 
 func (pn *panel) updateStatus() {
 	d := pn.cur
+	pn.copyBtn.SetVisible(d != nil)
 	switch {
 	case d == nil && pn.home:
 		pn.status.SetText("Documents shown before: click one to show it in this tab")
@@ -1210,6 +1222,13 @@ func (pn *panel) close() {
 		pn.drop(pn.docs[0])
 	}
 	pn.app.closeWebView(pn.view)
+}
+
+func (pn *panel) copyPath() {
+	if d := pn.cur; d != nil {
+		clipboard(false).SetText(d.path)
+		pn.app.toast("File path copied")
+	}
 }
 
 // openExternal opens the shown document in the default browser. Markdown,

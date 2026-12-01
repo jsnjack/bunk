@@ -133,6 +133,7 @@ paned > separator { min-width: 1px; min-height: 1px; }
 .bunk-panel { background: #1b1c20; }
 .bunk-panel-head { padding: 4px 6px; border-bottom: 1px solid #2a2c31; }
 .bunk-panel-status { font-size: 11px; color: #9aa0a8; padding: 3px 10px; border-top: 1px solid #2a2c31; }
+.bunk-panel-status button { min-height: 20px; padding: 0 6px; }
 .bunk-ask-quote { font-style: italic; color: #c4c8ce; padding-left: 8px; border-left: 2px solid #5aa9ff; }
 .dragged { opacity: 0.5; }
 .bunk-rail .drop-before { box-shadow: inset 0 2px #5aa9ff; }
