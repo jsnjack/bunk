@@ -161,19 +161,62 @@
         });
         mermaidReady = true;
       }
-      // Parse first: run draws a broken diagram as an error picture and
-      // says nothing.
+      // Parse first: run draws a broken diagram as an error picture, whose
+      // message says only "Syntax error in text".
       return Promise.all(Array.prototype.map.call(nodes, function (el) {
-        return Promise.resolve(mermaid.parse(el.getAttribute('data-bunk-src'))).catch(function (err) {
+        return Promise.resolve(mermaid.parse(el.getAttribute('data-bunk-src'))).then(function () {
+          return true;
+        }, function (err) {
           problem('Mermaid diagram ' + nth(el, 'pre.mermaid') + ': ' + brief(err));
+          return false;
         });
-      })).then(function () {
-        return mermaid.run({nodes: nodes, suppressErrors: true});
+      })).then(function (parsed) {
+        // One at a time, as one run of Mermaid draws them.
+        return Array.prototype.reduce.call(nodes, function (done, el, i) {
+          return done.then(function () { return drawDiagram(el, parsed[i]); });
+        }, Promise.resolve());
       }).then(function () {
         nodes.forEach(function (el) {
           fitDiagram(el, 'Mermaid diagram ' + nth(el, 'pre.mermaid'), 'flowchart TD');
         });
       });
+    });
+  }
+
+  // drawDiagram draws the Mermaid diagram of el. An error while drawing is
+  // a problem, unless the diagram did not parse, which is one already.
+  //
+  // Mermaid measures the labels as it lays a diagram out, and nothing has
+  // a size in a hidden tab or step, or a closed <details>: a flowchart
+  // with a labelled edge fails ("Could not find a suitable point for the
+  // given distance") and the boxes of others have no size. So a diagram
+  // the page does not show is drawn in a copy laid out out of sight, and
+  // the drawing moves into el. The copy is a div, which the selectors
+  // for pre.mermaid miss.
+  function drawDiagram(el, parsed) {
+    var n = nth(el, 'pre.mermaid');
+    var stage = null;
+    var copy = null;
+    if (!el.getClientRects().length) {
+      copy = make('div', 'mermaid');
+      copy.innerHTML = el.innerHTML;
+      stage = make('div');
+      stage.style.position = 'absolute';
+      stage.style.left = '-100000px';
+      stage.style.top = '0';
+      stage.style.width = doc().clientWidth + 'px';
+      stage.style.visibility = 'hidden';
+      stage.appendChild(copy);
+      doc().appendChild(stage);
+      el.setAttribute('data-processed', 'true');
+    }
+    return mermaid.run({nodes: [copy || el]}).catch(function (err) {
+      if (parsed) problem('Mermaid diagram ' + n + ': ' + brief(err));
+    }).then(function () {
+      if (!copy) return;
+      el.textContent = '';
+      while (copy.firstChild) el.appendChild(copy.firstChild);
+      stage.remove();
     });
   }
 

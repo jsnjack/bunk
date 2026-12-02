@@ -113,9 +113,9 @@ Agents can show you what they wrote in a panel beside the tab's panes
 - `bunk present FILE#heading` opens the document at that heading, so the
   agent can point you to what it changed.
 - `bunk present FILE` waits for the page to draw and tells the agent what
-  is wrong with it: a diagram or formula that does not parse, a script
-  error, a missing image, something blocked from the network. The status
-  line counts the problems too.
+  is wrong with it: a diagram that does not parse or draw, a formula
+  that does not parse, a script error, a missing image, something
+  blocked from the network. The status line counts the problems too.
 - `bunk present install claude` (or `codex`, `copilot`) installs a skill that
   tells the agent when to present a document.
 

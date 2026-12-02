@@ -44,9 +44,9 @@ sandbox, and it shows the file in the panel.
 FILE#ID opens the document at the heading whose id is ID, as
 docs/plan.md#rollout, so the user reads the part you point to.
 In bunk-gui it waits for the page to load, at most a few seconds, and
-then lists the problems it had: diagrams or math that do not parse,
-script errors, files it could not load, content its policy blocked. Fix
-them and run it again to check again.
+then lists the problems it had: diagrams that do not parse or draw,
+math that does not parse, script errors, files it could not load,
+content its policy blocked. Fix them and run it again to check again.
 Agents run it only inside bunk, where BUNK_NOTIFY_SESSION is set, and
 never open a browser on their own.
 

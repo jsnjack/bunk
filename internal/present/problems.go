@@ -4,7 +4,7 @@ package present
 // and reports to "bunk present", so an agent learns that its page is
 // broken: scripts that threw, content the page's policy blocked, files it
 // could not load (bunk-gui sees those itself) and, from the page runtime,
-// diagrams and formulas that do not parse.
+// diagrams that do not parse or draw, and formulas that do not parse.
 
 // ProblemCatcherScript runs in bunk-gui's isolated script world before
 // each page's own scripts. It records the page's script errors, unhandled

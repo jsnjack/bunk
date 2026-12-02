@@ -381,6 +381,17 @@ panel gives the panes their width back.
   sortable and long ones filterable. Copy uses the async clipboard API
   from the click, which needs no clipboard access setting; where it fails,
   the code is selected for Ctrl+C.
+- Mermaid diagrams in hidden places (`drawDiagram` in `bunk-doc.js`):
+  Mermaid measures labels as it lays a diagram out, and in a hidden tab or
+  step, or a closed `<details>`, everything measures 0. Mermaid 11.4.1
+  then fails on any flowchart with an edge label ("Could not find a
+  suitable point for the given distance") and draws its "Syntax error in
+  text" picture. So a diagram without a layout box is drawn in a copy
+  laid out out of sight (a `div`, which the `pre.mermaid` selectors miss),
+  and the drawing moves into place. Drawing it when its tab opens instead
+  would come after `data-bunk-rendered`, too late for `bunk present` to
+  hear of its problems. An error while drawing is a page problem, like
+  one while parsing.
 - Diagrams and graphs (`fitDiagram`, `openZoom` in `bunk-doc.js`): once
   drawn, each SVG gets its own width (Graphviz's width attribute, else
   the viewBox, since Mermaid's width is 100%) and a max-width of
@@ -414,8 +425,8 @@ panel gives the panes their width back.
   `ProblemCatcherScript` in bunk's isolated world before the page's own
   scripts; DOM events reach every world, so it records the page's script
   errors, unhandled rejections and policy violations. The page runtime
-  records diagrams and formulas that do not parse in `<html
-  data-bunk-problems>` and sets `data-bunk-rendered` once it has drawn.
+  records diagrams that do not parse or draw, and formulas that do not
+  parse, in `<html data-bunk-problems>` and sets `data-bunk-rendered` once it has drawn.
   Files of the document's origin that were not served come from
   `serveScheme` (`webView.notServed`). `panel.collect` reads them all once
   the page has drawn (`ProblemsScript`, at most `collectWait`), shows the

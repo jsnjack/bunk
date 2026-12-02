@@ -659,17 +659,20 @@ func TestGUIPresentCopyPath(t *testing.T) {
 
 // TestGUIPresentProblems checks documents as "bunk present" does: the
 // check gets the page's problems once it has drawn, and the status line
-// counts them. A Markdown document reports a diagram and a formula that
-// do not parse and an image that is not there; an HTML page reports a
-// script error, a remote image its policy blocked and a missing file. A
-// fixed file loads again before the next check, which finds nothing.
+// counts them. A Markdown document reports a diagram that does not parse,
+// one that parses but does not draw, a formula that does not parse and an
+// image that is not there; an HTML page reports a script error, a remote
+// image its policy blocked and a missing file. A fixed file loads again
+// before the next check, which finds nothing.
 func TestGUIPresentProblems(t *testing.T) {
 	t.Parallel()
 	g := runGUI(t, scenario{
 		cost: 2,
 		args: []string{"--size", "100x30"},
 		files: map[string]string{
-			"broken.md": "# Broken\n\n```mermaid\ngraph LR\n  A -->\n```\n\n$\\frac{1}{$\n\n![shot](missing.png)\n",
+			"broken.md": "# Broken\n\n```mermaid\ngraph LR\n  A -->\n```\n\n" +
+				"```mermaid\nflowchart TD\n  subgraph A\n    B\n  end\n  subgraph B\n    A\n  end\n```\n\n" +
+				"$\\frac{1}{$\n\n![shot](missing.png)\n",
 			"page.html": `<!doctype html><html><head><title>P</title><script src="bunk-present://assets/bunk-doc.js" defer></script></head>` +
 				`<body><h1>P</h1><script>undefinedFunction();</script><img src="https://example.com/x.png"><img src="gone.png">` +
 				`<pre class="mermaid">graph LR; A-->B</pre></body></html>`,
@@ -677,7 +680,7 @@ func TestGUIPresentProblems(t *testing.T) {
 		script: []string{
 			"wait focused.line=$",
 			"present broken.md check",
-			"wait tab.1.panel.checked.#=3",
+			"wait tab.1.panel.checked.#=4",
 			"snap broken",
 			"present page.html check",
 			"wait tab.1.panel.checked.#=3",
@@ -692,7 +695,7 @@ func TestGUIPresentProblems(t *testing.T) {
 			"quit",
 		},
 	})
-	has := func(label string, want ...string) {
+	has := func(label string, n int, want ...string) {
 		t.Helper()
 		pn := g.snap(label).Tabs[0].Panel
 		if pn.Checked == nil {
@@ -704,15 +707,16 @@ func TestGUIPresentProblems(t *testing.T) {
 				t.Errorf("%s: problems lack %q:\n%s", label, w, all)
 			}
 		}
-		if !strings.HasPrefix(pn.Status, "3 problems · ") {
+		if !strings.HasPrefix(pn.Status, fmt.Sprintf("%d problems · ", n)) {
 			t.Errorf("%s: status %q", label, pn.Status)
 		}
 	}
-	has("broken", "Mermaid diagram 1: Parse error", "math 1: KaTeX parse error", "cannot load missing.png: not found")
+	has("broken", 4, "Mermaid diagram 1: Parse error", "Mermaid diagram 2: Setting B as parent of A would create a cycle",
+		"math 1: KaTeX parse error", "cannot load missing.png: not found")
 	if pn := g.snap("fixed").Tabs[0].Panel; pn.Checked == nil || len(*pn.Checked) != 0 || strings.Contains(pn.Status, "problem") {
 		t.Errorf("the fixed document: problems %v, status %q", pn.Checked, pn.Status)
 	}
-	has("page", "script error: ", "undefinedFunction", "blocked https://example.com/x.png", "cannot load gone.png: not found")
+	has("page", 3, "script error: ", "undefinedFunction", "blocked https://example.com/x.png", "cannot load gone.png: not found")
 }
 
 // kitPage uses every component of the page runtime's kit.
@@ -729,7 +733,10 @@ const kitPage = `<!doctype html>
 <h2 id="options">Options</h2>
 <div class="bunk-tabs">
 <section data-title="Redis"><p>Sessions in Redis, revoked at once.</p></section>
-<section data-title="JWT"><p>Signed tokens, revoked at expiry.</p></section>
+<section data-title="JWT"><p>Signed tokens, revoked at expiry.</p>
+<pre class="mermaid">flowchart TD
+  A["API"] -->|"checks the signature"| T["token"]
+</pre></section>
 </div>
 <h2 id="data">Data</h2>
 <table class="bunk-sort bunk-filter"><thead><tr><th>Store</th><th>Latency</th><th>Cost</th></tr></thead>
@@ -752,10 +759,24 @@ const kitPage = `<!doctype html>
 </article></body></html>
 `
 
+// tabDiagramDrawn holds once the Mermaid diagram in kitPage's second tab,
+// hidden while the page drew, shows as a flowchart whose boxes and edge
+// label have a size. Drawn while hidden, it would be Mermaid's error
+// picture, or boxes of no size.
+const tabDiagramDrawn = "(() => { " +
+	"const svg = document.querySelectorAll('.bunk-tabs section')[1].querySelector('pre.mermaid svg'); " +
+	"if (!svg || svg.getAttribute('aria-roledescription') !== 'flowchart-v2') return false; " +
+	"const widths = sel => Array.from(svg.querySelectorAll(sel)).map(f => parseFloat(f.getAttribute('width'))); " +
+	"const boxes = widths('.node foreignObject'); " +
+	"return boxes.length === 2 && Math.min(...boxes) > 10 && Math.max(...widths('.edgeLabel foreignObject')) > 10; " +
+	"})()"
+
 // TestGUIPresentKit runs the kit in the panel: an outline, tabs the user
 // clicks (the choice holds when the page reloads), steps, a table that
 // sorts and filters, a coloured diff and a copy button that puts the code
-// on the clipboard. A Markdown table sorts without markup of its own.
+// on the clipboard. A Mermaid diagram in a tab that was hidden while the
+// page drew shows as drawn. A Markdown table sorts without markup of its
+// own.
 func TestGUIPresentKit(t *testing.T) {
 	t.Parallel()
 	runGUI(t, scenario{
@@ -774,6 +795,7 @@ func TestGUIPresentKit(t *testing.T) {
 			"ptr-at doc .bunk-tabs [role=tab]:nth-child(2)",
 			"ptr-click",
 			"present-wait !document.querySelectorAll('.bunk-tabs section')[1].hidden",
+			"present-wait " + tabDiagramDrawn,
 			"present-eval document.querySelector('.bunk-code:last-of-type').scrollIntoView(); 'ok'",
 			"wait tab.1.panel.eval=ok",
 			"ptr-at doc .bunk-code:last-of-type .bunk-copy",
