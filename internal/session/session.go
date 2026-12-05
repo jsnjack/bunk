@@ -561,9 +561,8 @@ func (s *Session) OnScrollRow(row vt10x.Row) {
 		return
 	}
 	oldCount := s.Scrollback.Count
-	oldSbOff := s.ScrollOffset
 	s.Scrollback.PushRow(row)
-	s.adjustAfterScrollbackPush(1, oldCount, oldSbOff)
+	s.adjustAfterScrollbackPush(1, oldCount)
 }
 
 // OnScrollbackClear is the vt10x scrollback-erase callback installed in
@@ -1304,22 +1303,37 @@ func findContentRows(t vt10x.Terminal, cols, totalRows int) int {
 }
 
 // adjustAfterScrollbackPush updates sbOff and selection coordinates after
-// `pushed` rows have been added to the scrollback ring.  oldCount and
-// oldSbOff are the values before the push.  Must be called with the session locked.
-func (s *Session) adjustAfterScrollbackPush(pushed, oldCount, oldSbOff int) {
+// `pushed` rows have been added to the scrollback ring.  oldCount is the
+// ring's count before the push.  Must be called with the session locked.
+//
+// The selection stays on the text it covers, wherever the view is, as in
+// other terminals: a row that scrolls into the ring keeps its virtual row,
+// so the selection moves only when a full ring drops its oldest rows.  The
+// endpoints move while no selection is active too, so a press waiting for
+// its first drag keeps its anchor on the text that was pressed.  A
+// selection that loses its first rows keeps the rest; one that loses
+// everything ends.
+func (s *Session) adjustAfterScrollbackPush(pushed, oldCount int) {
 	if s.ScrollOffset > 0 {
 		s.ScrollOffset += pushed
 		if s.ScrollOffset > s.Scrollback.Count {
 			s.ScrollOffset = s.Scrollback.Count
 		}
 	}
-	if s.SelActive {
-		oldVT := oldCount - oldSbOff
-		newVT := s.Scrollback.Count - s.ScrollOffset
-		if d := newVT - oldVT; d != 0 {
-			s.SelAnchor.Row += d
-			s.SelCursor.Row += d
-		}
+	dropped := pushed - (s.Scrollback.Count - oldCount)
+	if dropped <= 0 {
+		return
+	}
+	s.SelAnchor.Row -= dropped
+	s.SelCursor.Row -= dropped
+	if s.SelAnchor.Row < 0 && s.SelCursor.Row < 0 {
+		s.SelActive = false
+	}
+	if s.SelAnchor.Row < 0 {
+		s.SelAnchor = SelPos{}
+	}
+	if s.SelCursor.Row < 0 {
+		s.SelCursor = SelPos{}
 	}
 }
 

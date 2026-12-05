@@ -265,24 +265,22 @@ func TestSbRing_PushWhenFull(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// adjustAfterScrollbackPush — selection stability during scrollback
+// adjustAfterScrollbackPush — the selection stays on its text while output
+// scrolls
 //
-// Bug: selecting text while logs scroll causes selection to jump
-//
-// When new rows are pushed to the scrollback ring, selection virtual-row
-// coordinates must be adjusted so they keep pointing at the same content.
-// The tricky case is when the ring is FULL: sb.count stays constant but
-// sbOff rises, changing the virtual-top (sbCount - sbOff).
+// Virtual rows count from the oldest scrollback row, so a row that scrolls
+// into the ring keeps its virtual row.  Only a full ring, which drops its
+// oldest rows, moves the selection's rows.  The view does not matter: the
+// live view and a scrolled-back view keep the same text selected.
 // ---------------------------------------------------------------------------
 
 func TestAdjustAfterScrollbackPush_RingNotFull(t *testing.T) {
-	// Ring capacity 100, 5 rows pushed, ring not yet full.
-	// sbOff=3 means user is reading scrollback.
+	// The user reads scrollback (sbOff=3); two rows arrive and the ring has
+	// room, so the view and the selection keep their text.
 	p := &Session{
 		Scrollback:   Ring{MaxLines: 100},
 		ScrollOffset: 3,
 	}
-	// Pre-fill 10 rows.
 	for i := 0; i < 10; i++ {
 		p.Scrollback.Push(makeGlyphRow(rune('A' + i)))
 	}
@@ -291,26 +289,21 @@ func TestAdjustAfterScrollbackPush_RingNotFull(t *testing.T) {
 	p.SelCursor = SelPos{Row: 9, Col: 5}
 
 	oldCount := p.Scrollback.Count // 10
-	oldSbOff := p.ScrollOffset     // 3
-	// Push 2 more rows (ring not full, count goes 10→12).
 	p.Scrollback.Push(makeGlyphRow('K'))
 	p.Scrollback.Push(makeGlyphRow('L'))
-	p.adjustAfterScrollbackPush(2, oldCount, oldSbOff)
+	p.adjustAfterScrollbackPush(2, oldCount)
 
-	// sbOff should advance: 3+2=5
 	if p.ScrollOffset != 5 {
 		t.Errorf("sbOff = %d, want 5", p.ScrollOffset)
 	}
-	// Virtual-top: old = 10-3=7, new = 12-5=7.  Delta = 0.
-	// Selection should be unchanged.
 	if p.SelAnchor.Row != 7 || p.SelCursor.Row != 9 {
-		t.Errorf("selection shifted when it shouldn't: anchor.row=%d cursor.row=%d",
-			p.SelAnchor.Row, p.SelCursor.Row)
+		t.Errorf("selection moved to rows %d..%d, want 7..9", p.SelAnchor.Row, p.SelCursor.Row)
 	}
 }
+
 func TestAdjustAfterScrollbackPush_RingFull(t *testing.T) {
-	// Ring capacity 5, already full.  Pushing more rows causes count to stay
-	// constant while sbOff grows → virtual-top decreases.
+	// A full ring drops its oldest row for each push, so every row's text
+	// moves up one virtual row, and the selection moves with it.
 	p := &Session{
 		Scrollback:   Ring{MaxLines: 5},
 		ScrollOffset: 2,
@@ -318,32 +311,25 @@ func TestAdjustAfterScrollbackPush_RingFull(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		p.Scrollback.Push(makeGlyphRow(rune('A' + i)))
 	}
-	// count=5, sbOff=2 → virtual-top = 5-2 = 3
 	p.SelActive = true
 	p.SelAnchor = SelPos{Row: 4, Col: 0}
 	p.SelCursor = SelPos{Row: 4, Col: 10}
 
 	oldCount := p.Scrollback.Count // 5
-	oldSbOff := p.ScrollOffset     // 2
-	// Push 1 row.  Ring is full so count stays 5; sbOff → 3.
 	p.Scrollback.Push(makeGlyphRow('F'))
-	p.adjustAfterScrollbackPush(1, oldCount, oldSbOff)
+	p.adjustAfterScrollbackPush(1, oldCount)
 
-	// sbOff: 2+1=3 (clamped to count=5 → 3)
 	if p.ScrollOffset != 3 {
 		t.Errorf("sbOff = %d, want 3", p.ScrollOffset)
 	}
-	// Virtual-top: old = 5-2=3, new = 5-3=2.  Delta = -1.
-	// Selection rows should have decreased by 1.
-	if p.SelAnchor.Row != 3 {
-		t.Errorf("selAnchor.row = %d, want 3", p.SelAnchor.Row)
-	}
-	if p.SelCursor.Row != 3 {
-		t.Errorf("selCursor.row = %d, want 3", p.SelCursor.Row)
+	if p.SelAnchor.Row != 3 || p.SelCursor.Row != 3 {
+		t.Errorf("selection on rows %d..%d, want 3..3", p.SelAnchor.Row, p.SelCursor.Row)
 	}
 }
-func TestAdjustAfterScrollbackPush_NoScrollback(t *testing.T) {
-	// sbOff=0 (user looking at live view) → sbOff should not change.
+
+func TestAdjustAfterScrollbackPush_LiveView(t *testing.T) {
+	// At the live view (sbOff=0) a pushed row keeps its virtual row as well:
+	// the selection used to move down one row per push, onto the next line.
 	p := &Session{
 		Scrollback:   Ring{MaxLines: 100},
 		ScrollOffset: 0,
@@ -356,40 +342,123 @@ func TestAdjustAfterScrollbackPush_NoScrollback(t *testing.T) {
 	p.SelCursor = SelPos{Row: 2, Col: 5}
 
 	oldCount := p.Scrollback.Count
-	oldSbOff := p.ScrollOffset
 	p.Scrollback.Push(makeGlyphRow('D'))
-	p.adjustAfterScrollbackPush(1, oldCount, oldSbOff)
+	p.adjustAfterScrollbackPush(1, oldCount)
 
 	if p.ScrollOffset != 0 {
 		t.Errorf("sbOff = %d, want 0", p.ScrollOffset)
 	}
-	// count: 3→4, sbOff stays 0 → virtual-top: 3-0=3 → 4-0=4, delta=+1
-	if p.SelAnchor.Row != 3 {
-		t.Errorf("selAnchor.row = %d, want 3 (shifted by +1)", p.SelAnchor.Row)
+	if p.SelAnchor.Row != 2 || p.SelCursor.Row != 2 {
+		t.Errorf("selection on rows %d..%d, want 2..2", p.SelAnchor.Row, p.SelCursor.Row)
 	}
 }
-func TestAdjustAfterScrollbackPush_NoSelection(t *testing.T) {
-	// selActive=false → should not panic or modify anything.
+
+func TestAdjustAfterScrollbackPush_PendingPress(t *testing.T) {
+	// A press waits for its first drag with no active selection; its anchor
+	// follows the text it was pressed on, and the selection stays off.
 	p := &Session{
-		Scrollback:   Ring{MaxLines: 100},
+		Scrollback:   Ring{MaxLines: 5},
 		ScrollOffset: 2,
 	}
 	for i := 0; i < 5; i++ {
 		p.Scrollback.Push(makeGlyphRow(rune('A' + i)))
 	}
-	p.SelActive = false
-	p.SelAnchor = SelPos{Row: 3, Col: 0}
-	p.SelCursor = SelPos{Row: 4, Col: 0}
+	p.SelAnchor = SelPos{Row: 3, Col: 1}
+	p.SelCursor = SelPos{Row: 3, Col: 1}
 
 	oldCount := p.Scrollback.Count
-	oldSbOff := p.ScrollOffset
 	p.Scrollback.Push(makeGlyphRow('F'))
-	p.adjustAfterScrollbackPush(1, oldCount, oldSbOff)
+	p.adjustAfterScrollbackPush(1, oldCount)
 
-	// Selection coordinates should be untouched.
-	if p.SelAnchor.Row != 3 || p.SelCursor.Row != 4 {
-		t.Errorf("selection modified when selActive=false: anchor=%d cursor=%d",
-			p.SelAnchor.Row, p.SelCursor.Row)
+	if p.SelActive {
+		t.Error("a push activated the selection")
+	}
+	if want := (SelPos{Row: 2, Col: 1}); p.SelAnchor != want || p.SelCursor != want {
+		t.Errorf("press at %+v..%+v, want %+v", p.SelAnchor, p.SelCursor, want)
+	}
+}
+
+func TestAdjustAfterScrollbackPush_DroppedRows(t *testing.T) {
+	// The full ring drops the selection's first row: the rest stays
+	// selected from the start of the oldest row.  Once its last row is
+	// dropped too, the selection ends.
+	p := &Session{Scrollback: Ring{MaxLines: 3}}
+	for i := 0; i < 3; i++ {
+		p.Scrollback.Push(makeGlyphRow(rune('A' + i)))
+	}
+	p.SelActive = true
+	p.SelAnchor = SelPos{Row: 1, Col: 4}
+	p.SelCursor = SelPos{Row: 0, Col: 2}
+
+	push := func(ch rune) {
+		oldCount := p.Scrollback.Count
+		p.Scrollback.Push(makeGlyphRow(ch))
+		p.adjustAfterScrollbackPush(1, oldCount)
+	}
+	push('D')
+	if !p.SelActive || p.SelCursor != (SelPos{}) || p.SelAnchor != (SelPos{Row: 0, Col: 4}) {
+		t.Fatalf("after one drop: active=%v %+v..%+v, want true {0 0}..{0 4}",
+			p.SelActive, p.SelCursor, p.SelAnchor)
+	}
+	push('E')
+	if p.SelActive {
+		t.Errorf("selection still active after its rows were dropped: %+v..%+v", p.SelCursor, p.SelAnchor)
+	}
+}
+
+func TestAdjustAfterScrollbackPush_NoScrollback(t *testing.T) {
+	// With scrollback off every row that scrolls off the top is dropped.
+	p := &Session{}
+	p.SelActive = true
+	p.SelAnchor = SelPos{Row: 2, Col: 0}
+	p.SelCursor = SelPos{Row: 3, Col: 5}
+
+	p.Scrollback.Push(makeGlyphRow('A'))
+	p.adjustAfterScrollbackPush(1, 0)
+
+	if p.SelAnchor.Row != 1 || p.SelCursor.Row != 2 {
+		t.Errorf("selection on rows %d..%d, want 1..2", p.SelAnchor.Row, p.SelCursor.Row)
+	}
+}
+
+// TestSelectionKeepsTextWhileOutputScrolls: text selected at the live view
+// stays selected while new lines scroll it up, through the emulator's scroll
+// callback, with a scrollback ring that has room and with one that is full.
+func TestSelectionKeepsTextWhileOutputScrolls(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		scrollback int
+	}{
+		{"ring has room", 1000},
+		{"ring full", 2},
+		{"no scrollback", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newTestSession(10, 4)
+			s.ScrollbackLines, s.Scrollback = tc.scrollback, Ring{MaxLines: tc.scrollback}
+			s.Lock()
+			defer s.Unlock()
+			s.Feed([]byte("one\r\ntwo\r\nthree\r\nfour\r\nfive\r\nsix"))
+			// "five" sits on screen row 2 at the live view.
+			row := s.Scrollback.Count - s.ScrollOffset + 2
+			s.SelActive = true
+			s.SelAnchor, s.SelCursor = SelPos{Row: row, Col: 0}, SelPos{Row: row, Col: 3}
+			if got := s.SelText(); got != "five" {
+				t.Fatalf("SelText before output = %q, want %q", got, "five")
+			}
+			s.Feed([]byte("\r\nseven"))
+			if got := s.SelText(); got != "five" {
+				t.Errorf("SelText after one line = %q, want %q", got, "five")
+			}
+			s.Feed([]byte("\r\neight\r\nnine"))
+			want := "five"
+			if tc.scrollback == 0 {
+				want = "" // "five" scrolled off the top with nowhere to go
+			}
+			if got := s.SelText(); got != want {
+				t.Errorf("SelText after three lines = %q, want %q", got, want)
+			}
+		})
 	}
 }
 

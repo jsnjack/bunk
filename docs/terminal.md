@@ -50,6 +50,20 @@ the code.
   in the lead cell through render, copy, search, and reflow. Mode 2027 can switch
   back to per-codepoint widths for legacy applications.
 
+## Selection while output scrolls
+
+- A selection stays on the text it covers while output scrolls it up, at
+  the live view as in scrollback, so the text selected is the text copied.
+  Selection rows are virtual rows counted from the oldest scrollback row
+  (`Session.SelAnchor`, `SelCursor`), so a row that scrolls into the ring
+  keeps its row number; `adjustAfterScrollbackPush` moves the selection
+  only when a full ring drops its oldest rows. A selection whose first rows
+  are dropped keeps the rest, and one whose rows are all dropped ends. A
+  press waiting for its first drag keeps its anchor on its text the same
+  way. `TestSelectionKeepsTextWhileOutputScrolls` checks it through the
+  emulator. Text that a program rewrites in place, without scrolling,
+  changes under the selection.
+
 ## Query replies
 
 - Query replies belong to the pane. They are generated in stream order in

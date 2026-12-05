@@ -30,7 +30,7 @@ switch tabs.
 | Move between panes | Alt+arrows | |
 | Find | Ctrl+F or Ctrl+Shift+F | Enter or Ctrl+N: next; Ctrl+P: previous; Esc keeps the scroll position; Ctrl+C and Ctrl+V edit the bar's text |
 | Scrollback | Shift+PgUp / Shift+PgDn | |
-| Copy / paste | Ctrl+C / Ctrl+V, Ctrl+Shift+C / Ctrl+Shift+V | Ctrl+C copies a selection and ends it; with nothing selected it reaches the program. An image pastes as the path of a PNG file holding it; with nothing to paste, Ctrl+V reaches the program. Selecting copies to the primary selection; middle click pastes it |
+| Copy / paste | Ctrl+C / Ctrl+V, Ctrl+Shift+C / Ctrl+Shift+V | Ctrl+C copies a selection and ends it; with nothing selected it reaches the program. An image pastes as the path of a PNG file holding it; with nothing to paste, Ctrl+V reaches the program. Selecting copies to the primary selection; middle click pastes it. A selection stays on its text while new output scrolls it |
 | Select all | Ctrl+Shift+A | Selects the scrollback and the screen, and copies them to the primary selection |
 | Text size | Ctrl+= / Ctrl+- / Ctrl+0 | |
 | Images | | SIXEL, Kitty and iTerm2 images drawn at full resolution, 1:1 in device pixels |
@@ -162,7 +162,7 @@ finds windows that are no longer open, a banner asks whether to restore them.
 | Notifications | | A desktop notification when an agent in a pane you are not looking at needs you, is done or failed, or when a command there that ran 10 s or longer ends; over SSH, OSC 777 to the host terminal |
 | Re-initialise host terminal | Alt+R | Recovers after binary output corrupts the host |
 | Quit | Ctrl+Q | Ctrl+D or `exit` closes one pane |
-| Mouse | | Click focuses, drag selects, double click selects a word; Shift overrides program mouse mode |
+| Mouse | | Click focuses, drag selects, double click selects a word; Shift overrides program mouse mode. A selection stays on its text while new output scrolls it |
 | Reflow | | Text rewraps at the new width on every split and resize |
 | Themes | | `terminal` (host colours), `default`, `solarized-dark`, `dracula`, `nord`, or your own `[themes.NAME]` |
 
