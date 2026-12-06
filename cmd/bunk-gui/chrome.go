@@ -1091,6 +1091,17 @@ func (a *App) menuGroups() [][]menuItem {
 	layout = append(layout,
 		menuItem{label: "Switch tab", action: "switcher", run: a.openSwitcher},
 		menuItem{label: "Next needing you", action: "next_needs_you", run: a.jumpNeedingYou})
+	panes := []menuItem{
+		{label: "Split pane", action: "split", run: func() { a.splitActive(false) }},
+		{label: "Split in same container", action: "split_context", run: func() { a.splitActive(true) }},
+		{label: "Zoom pane", action: "zoom", run: func() { a.active.toggleZoom(a.activePane()) }},
+	}
+	if t := a.active; t != nil && t.hasJobs() {
+		panes = append(panes, menuItem{label: jobsLabel(t), action: "toggle_jobs", run: func() { a.toggleJobs(t) }})
+	}
+	panes = append(panes,
+		menuItem{label: "Send all keys to terminal", action: "passthrough", check: true},
+		menuItem{label: "Find", action: "search", run: a.openFind})
 	return [][]menuItem{
 		{
 			{label: "New tab", action: "new_tab", run: func() { a.newTab("", a.cwdForNew()) }},
@@ -1100,13 +1111,7 @@ func (a *App) menuGroups() [][]menuItem {
 			{label: "Open in panel…", action: "open_in_panel", run: func() { a.pickPreview(a.active) }},
 			{label: "Close tab", action: "close_tab", run: func() { a.closeTab(a.active) }},
 		},
-		{
-			{label: "Split pane", action: "split", run: func() { a.splitActive(false) }},
-			{label: "Split in same container", action: "split_context", run: func() { a.splitActive(true) }},
-			{label: "Zoom pane", action: "zoom", run: func() { a.active.toggleZoom(a.activePane()) }},
-			{label: "Send all keys to terminal", action: "passthrough", check: true},
-			{label: "Find", action: "search", run: a.openFind},
-		},
+		panes,
 		layout,
 		{
 			{label: "Preferences", action: "preferences", run: a.showPreferences},

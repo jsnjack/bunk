@@ -426,3 +426,39 @@ func TestGUIListeningLine(t *testing.T) {
 		}
 	}
 }
+
+// TestRunOutsidePane: outside a bunk-gui pane, bunk-gui run runs the
+// command directly: its output, standard input and exit status are the
+// command's own, and flags after the command are the command's.
+func TestRunOutsidePane(t *testing.T) {
+	t.Parallel()
+	bin := guiBinary(t)
+	env := slices.DeleteFunc(os.Environ(), func(e string) bool {
+		return strings.HasPrefix(e, session.EnvNotifySession+"=") || strings.HasPrefix(e, "BUNK_GUI_JOBS_DIR=")
+	})
+	run := func(stdin string, args ...string) (string, string, int) {
+		t.Helper()
+		cmd := exec.Command(bin, append([]string{"run"}, args...)...)
+		cmd.Env = env
+		cmd.Stdin = strings.NewReader(stdin)
+		var out, errOut bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &out, &errOut
+		err := cmd.Run()
+		code := 0
+		if ee, ok := err.(*exec.ExitError); ok {
+			code = ee.ExitCode()
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		return out.String(), errOut.String(), code
+	}
+	if out, errOut, code := run("piped\n", "--", "sh", "-c", `read x; printf '\033[1m%s\033[0m\n' "$x"; exit 4`); out != "\x1b[1mpiped\x1b[0m\n" || errOut != "" || code != 4 {
+		t.Errorf("run sh: %q, %q, exit %d", out, errOut, code)
+	}
+	if out, _, code := run("", "--title", "t", "echo", "-n", "flag"); out != "flag" || code != 0 {
+		t.Errorf("run echo -n: %q, exit %d", out, code)
+	}
+	if _, errOut, code := run("", "no-such-command-bunk"); code != 127 || !strings.Contains(errOut, "no-such-command-bunk") {
+		t.Errorf("run of a missing command: %q, exit %d", errOut, code)
+	}
+}

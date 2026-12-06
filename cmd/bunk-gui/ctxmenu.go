@@ -169,6 +169,15 @@ func (a *App) openPaneMenu(p *Pane, x, y float64) {
 	if t.zoom == p {
 		zoom = "Unzoom pane"
 	}
+	paneItems := []ctxItem{
+		{label: "Split pane", action: "split", run: func() { a.splitActive(false) }},
+		{label: zoom, action: "zoom", disabled: t.root == nil || t.root.pane != nil, run: func() { t.toggleZoom(p) }},
+	}
+	if t.hasJobs() {
+		paneItems = append(paneItems, ctxItem{label: jobsLabel(t), action: "toggle_jobs", run: func() { a.toggleJobs(t) }})
+	}
+	paneItems = append(paneItems, ctxItem{label: "Send all keys to terminal", action: "passthrough", check: true, checked: p.passthrough,
+		run: func() { a.setPassthrough(p, !p.passthrough) }})
 	items = append(items,
 		[]ctxItem{
 			{label: "Copy", action: "copy", disabled: p.selectionText() == "", run: func() { a.copySelection(p, false) }},
@@ -176,12 +185,7 @@ func (a *App) openPaneMenu(p *Pane, x, y float64) {
 			{label: "Select all", action: "select_all", run: func() { a.selectAll(p) }},
 			{label: "Find…", action: "search", run: a.openFind},
 		},
-		[]ctxItem{
-			{label: "Split pane", action: "split", run: func() { a.splitActive(false) }},
-			{label: zoom, action: "zoom", disabled: t.root == nil || t.root.pane != nil, run: func() { t.toggleZoom(p) }},
-			{label: "Send all keys to terminal", action: "passthrough", check: true, checked: p.passthrough,
-				run: func() { a.setPassthrough(p, !p.passthrough) }},
-		},
+		paneItems,
 		[]ctxItem{
 			{label: "Copy directory", run: func() { a.copyDir(p) }},
 			{label: "Open directory", run: func() { a.openDir(p) }},

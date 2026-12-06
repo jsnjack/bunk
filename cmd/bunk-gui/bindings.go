@@ -61,6 +61,7 @@ var keyActions = []keyAction{
 	{"split", "Split pane", []string{"f1"}},
 	{"split_context", "Split in the same container", []string{"alt+f1"}},
 	{"zoom", "Zoom pane, or give the document the whole tab", []string{"f12"}},
+	{"toggle_jobs", "Show or hide the tab's job panes", nil},
 	{"nav_up", "Focus the pane above", []string{"alt+up"}},
 	{"nav_down", "Focus the pane below", []string{"alt+down"}},
 	{"nav_left", "Focus the pane on the left", []string{"alt+left"}},

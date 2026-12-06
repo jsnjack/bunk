@@ -105,6 +105,11 @@ internal/restore/   Saved windows for session restore: snapshot types, the
                     store of slots (one per window, held by a lock while it
                     runs), scrollback files, each agent's resume command
 
+internal/jobs/      Agents' long commands in bunk-gui's job panes: the job
+                    directory under /tmp (jobs.go), `bunk-gui run` (Run:
+                    the PTY, the plain-text copy, the exit status), the
+                    pane's side (Attach), FIFO frames, the text filter
+
 internal/badges/    Pane status badges for both front ends: which show, their
                     order, text and fitting (Layout); badgetest holds the cases
                     both front ends' parity tests draw
@@ -160,6 +165,10 @@ cmd/bunk-gui/       GTK4 GUI front end (own Go module; cgo; not built by make ch
   cmd_ssh.go        "bunk-gui ssh": ssh that exports the tab's token (notify.RunSSH)
   cmd_present.go    "bunk-gui present": shows a document in the tab's panel
                     (notify.RunPresent)
+  cmd_run.go        "bunk-gui run": a long command in a job pane (jobs.Run);
+                    "bunk-gui job-attach", what the job pane runs (jobs.Attach)
+  cmd_resume.go     "bunk-gui resume": runs the command a program reported
+                    through OSC 7577, in a restored pane
   logger.go         slog setup for --debug and --trace; GLib messages arrive through slog
   app.go            App struct, window activation, test-run hooks and statistics
   themes.go         The theme shown: terminal colours, the CSS of the content
@@ -187,6 +196,8 @@ cmd/bunk-gui/       GTK4 GUI front end (own Go module; cgo; not built by make ch
                     with confirmation
   restore.go        Session restore: saves the window, the startup banner,
                     rebuilds tabs and splits, resumes agents (--restore)
+  jobpane.go        Job panes: watching the job root, opening a pane below
+                    the agent's without the focus, its badge, hiding them
   prefs_hooks.go    The Agents page's Setup (each agent's hooks and skill, Set
                     up, Copy snippet) and the banner for an agent without them
   panel.go          The document panel per tab: documents and previews,

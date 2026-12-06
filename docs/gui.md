@@ -505,6 +505,64 @@ panel gives the panes their width back.
   `TestGUIPresentLinks`, `TestGUIPresentFindZoom`). `keyboard_focus` is
   `panel` or `panel find` there.
 
+## Job panes
+
+- An agent runs a long command (tests, a build, a dev server) as
+  `bunk-gui run [--title T] -- CMD` (`cmd_run.go`, `internal/jobs`), and
+  CMD shows in a job pane below the agent's pane (`jobpane.go`).
+  - `jobs.Run` starts CMD on a PTY of its own, inside the agent's sandbox
+    and process tree, so the agent's time limits and stop button still
+    apply; it passes SIGINT, SIGTERM, SIGHUP and SIGQUIT on to CMD's
+    process group. It keeps a job directory, `job-*` under
+    `/tmp/bunk-gui-UID/jobs`: `job.json` (the pane's notify token, the
+    command, the title, Run's pid), `out` (CMD's terminal output as it
+    came, started again past 64 MiB), the FIFO `in` (frames of keys and
+    the pane's size) and `exit` (the status, written last). Run fills a
+    hidden `.job-*` directory and renames it, so a window sees each job
+    once, complete.
+  - Files connect the two sides, not the notify socket, because Codex's
+    sandbox refuses to connect to a Unix socket but lets commands write
+    to /tmp; `$XDG_RUNTIME_DIR` is closed to it too. The root and every
+    file in it must be the user's own and private (0700, 0600), and both
+    sides check it. `BUNK_GUI_JOBS_DIR` moves the root, for the window
+    tests.
+  - The agent gets CMD's output as plain text on Run's stdout: escape
+    sequences go, a line that a carriage return or an erase starts again
+    keeps its last state, and a line that has not ended (a prompt) follows
+    after 300 ms. Run exits with CMD's status, 128+N for a signal. CMD's
+    standard input is the pane; PAGER and GIT_PAGER are cat, so nothing
+    waits on a pager.
+  - Without a notify token, or where the root cannot be made or is not
+    private, as in Codex's read-only sandbox, Run makes no job and
+    bunk-gui run execs CMD directly (`TestRunOutsidePane`).
+  - Every window watches the root with a GFileMonitor, and only the window
+    whose pane holds the job's token opens a pane for it. The pane is an
+    ordinary pane whose child is `bunk-gui job-attach DIR`
+    (`jobs.Attach`): it puts its terminal in raw mode, follows `out` with
+    inotify, sends the keys it reads and its size after each SIGWINCH
+    through `in`, and exits with CMD's status. Query replies of the pane's
+    session travel back the same way, so CMD gets its answers.
+  - The first job opens below its agent's pane with a third of its
+    height, and later ones beside the last job pane, without moving the
+    keyboard focus (`insertPane` with `focus` false). While the tab is
+    zoomed, or its job panes are hidden, a new job pane stays out of
+    sight.
+  - The badge is the command mark's: `● TITLE running`, then
+    `✓ TITLE done` or `✕ TITLE failed`. When job-attach exits, the pane
+    stays with its output, a dim last line (`✓ done in 2m 14s`, `✕ exit
+    2 after 14s`) and no cursor, takes no input, and its job directory
+    goes. Closing a job pane while CMD runs only stops showing it; the
+    command goes on in the agent, and quit and close never ask about it.
+  - `toggle_jobs` (no default key; "Hide job panes" in the main menu and
+    the pane's menu while the tab has job panes) hides the tab's job panes
+    together: each part of the tree that holds only job panes hides, with
+    its divider. A focused job pane gives the focus to its agent's pane.
+    Zoom and hidden job panes share `Tab.syncVisible`.
+  - Job panes are not restored, and RemoveStale drops job directories a
+    day old when a window starts. `TestGUIJobPanes` runs two jobs from a
+    shell, answers one in its pane, and checks the layout, the focus, the
+    badges, hiding and a zoom.
+
 ## Session restore
 
 - bunk-gui restores sessions (`restore.go`, `internal/restore`).

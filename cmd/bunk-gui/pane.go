@@ -94,6 +94,10 @@ type Pane struct {
 	closed     bool
 	removeOnce bool
 
+	// job is set in a job pane (jobpane.go): it shows a command an agent
+	// runs with bunk-gui run.
+	job *jobPane
+
 	// Restore (restore.go): whether the user typed into the pane, and the
 	// newest output its saved scrollback holds (outLast then); histSaved
 	// is set once a scrollback file of it exists.
@@ -204,6 +208,10 @@ func (p *Pane) onExited() {
 	p.app.childExit.Store(time.Now().UnixNano())
 	coreglib.IdleAdd(func() {
 		p.exited = true
+		if p.job != nil {
+			p.app.paneDone(p) // the job's status is known now
+			return
+		}
 		coreglib.TimeoutAdd(300, func() bool {
 			if !p.closed {
 				p.app.paneDone(p)
@@ -517,8 +525,8 @@ func (p *Pane) snapToLive() {
 // write sends input to the child, stamping it for the latency statistics.
 // It never waits for the child: input it has no room for is refused.
 func (p *Pane) write(data []byte) {
-	if len(data) == 0 {
-		return
+	if len(data) == 0 || p.job != nil && p.job.ended {
+		return // a finished job takes no input
 	}
 	p.typed = true
 	now := monoNs()

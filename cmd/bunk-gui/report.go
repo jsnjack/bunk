@@ -159,6 +159,8 @@ type tabReport struct {
 	Muted    bool         `json:"muted"`           // its panes send no desktop notifications (ctxmenu.go)
 	Progress string       `json:"progress"`        // OSC 9;4 as shown: "42%", "failed at 42%", "paused at 42%", "busy" (progressName)
 	Panel    *panelReport `json:"panel,omitempty"` // the document panel, once a document was presented (panel.go)
+	// JobsHidden: the user hid the tab's job panes (jobpane.go).
+	JobsHidden bool `json:"jobs_hidden"`
 }
 
 type paneReport struct {
@@ -202,6 +204,16 @@ type paneReport struct {
 	Images  imageReport  `json:"images"`
 	Writer  writerReport `json:"writer"`
 	Links   linkReport   `json:"links"`
+	Job     *jobReport   `json:"job,omitempty"` // set for a job pane (jobpane.go)
+}
+
+// jobReport is what a job pane shows of its job.
+type jobReport struct {
+	Owner int    `json:"owner"` // the agent pane's id
+	Title string `json:"title"`
+	State string `json:"state"` // running, done or failed
+	Exit  int    `json:"exit"`  // the command's status once it ended
+	Dir   string `json:"dir"`
 }
 
 // badgeReport is one label of a pane's badge row.
@@ -560,7 +572,7 @@ func (a *App) snapshot(label string) *uiSnapshot {
 			Index: in.index + 1, Agent: in.agent, Name: in.name, More: in.more, State: stateName[in.state], Label: in.look.label,
 			Dot: in.look.dot, Map: in.paneMap, Repo: in.repo, Branch: in.st.Branch, Loc: in.loc, Notice: in.notice, Tooltip: in.tooltip,
 			Selected: in.active, Needs: in.needs, Focus: -1, Zoomed: -1, Status: statusOf(in.st), Pass: in.pass,
-			ID: t.id, Progress: progressName(in.progress), Muted: t.muted,
+			ID: t.id, Progress: progressName(in.progress), Muted: t.muted, JobsHidden: t.jobsHidden,
 		}
 		if a.ringShown(in) {
 			tr.Ring = ringDots(in.arcs)
@@ -780,6 +792,12 @@ func (a *App) paneReport(g winGeom, ox, oy int, p *Pane) paneReport {
 		Visible:  p.widget.IsDrawable(),
 		Override: p.statusOverride != nil, Status: statusOf(p.status()), Title: p.title,
 		Pass: p.passthrough, Notified: a.alerts.tracker.Shown(p.id),
+	}
+	if j := p.job; j != nil {
+		r.Job = &jobReport{Owner: j.owner.id, Title: j.title, State: "running", Exit: j.exit, Dir: j.dir}
+		if j.ended {
+			r.Job.State = map[bool]string{true: "done", false: "failed"}[j.exit == 0]
+		}
 	}
 	in := p.badgeKey.in
 	r.BadgeInput = badgeInputReport{Passthrough: in.Passthrough, Scroll: in.ScrollOffset, Agent: in.Agent,

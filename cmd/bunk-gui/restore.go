@@ -590,7 +590,7 @@ func (a *App) snapshotNode(n *node, panes *[]*Pane) *restore.Node {
 		return nil
 	case n.pane != nil:
 		p := n.pane
-		if p.exited || p.removeOnce || p.s == nil {
+		if p.exited || p.removeOnce || p.s == nil || p.job != nil { // job panes are not restored
 			return nil
 		}
 		*panes = append(*panes, p)

@@ -80,8 +80,13 @@ type App struct {
 	closeDialog  *adw.AlertDialog
 	closeBusy    []string // what closeDialog lists as running
 
-	notify       *notify.Server // agent hook reports; nil when the socket failed
-	cfgMonitor   gio.FileMonitorrer
+	notify     *notify.Server // agent hook reports; nil when the socket failed
+	cfgMonitor gio.FileMonitorrer
+	// Job panes (jobpane.go): the job root, its monitor ("" and nil when
+	// it is not usable), and the jobs a pane was opened for.
+	jobsRoot     string
+	jobsMonitor  gio.FileMonitorrer
+	jobsOpened   map[string]bool
 	fileSettings Settings // as the config file last read had them
 	toastLog     []string
 	toastButton  string        // the button label of the last toast, "" without one
@@ -215,6 +220,9 @@ func (a *App) activate() {
 	a.installShortcuts()
 	a.installSplitRatio()
 	a.watchConfig()
+	if a.notify != nil {
+		a.watchJobs() // jobs find their pane by its notify token
+	}
 	ptr := gtk.NewEventControllerMotion()
 	ptr.ConnectMotion(func(x, y float64) { a.ptrX, a.ptrY = x, y })
 	ptr.ConnectEnter(func(x, y float64) { a.ptrX, a.ptrY = x, y })

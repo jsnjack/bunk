@@ -54,6 +54,8 @@ internal/session/    one terminal session for both front ends: PTY, emulator, sc
                      the PTY writer, OSC scanning, search, history, commands, agent status
 internal/restore/    bunk-gui's saved windows: snapshots, slots, scrollback files, resume commands;
                      the list of documents the panels showed
+internal/jobs/       agents' long commands in bunk-gui's job panes: bunk-gui run, the job directory
+                     under /tmp, job-attach in the pane
 internal/badges/     pane badges for both front ends (Layout); badgetest holds the parity cases
 internal/theme/      colour themes for both front ends, [ui] overrides, badge and state colours
 internal/boxdraw/    cell masks for box drawing, blocks, braille and powerline that bunk-gui draws
@@ -222,6 +224,10 @@ bunk-gui ([docs/gui.md](docs/gui.md)):
 - Each tab has a document panel beside its panes (`panel.go`): what agents
   present and any file the user opens, in WebKitGTK views that serve each
   document as its own origin through `bunk-present://`.
+- `bunk-gui run -- CMD` shows an agent's long command in a job pane below
+  its pane, without the focus (`jobpane.go`, `internal/jobs`). The two
+  sides meet through files in a private directory under /tmp, because
+  Codex's sandbox refuses Unix sockets; without one CMD runs directly.
 
 Both front ends ([docs/badges-and-themes.md](docs/badges-and-themes.md)):
 - Add a badge in `internal/badges`, never in one front end, and add a case
@@ -323,8 +329,9 @@ Agents ([docs/agent-internals.md](docs/agent-internals.md)):
     window tests read the links from `--report` (`opened`).
   - Window tests get their own state directory: the harness sets
     `XDG_STATE_HOME_TEST`, which `scripts/headless-gui.sh` turns into
-    `XDG_STATE_HOME`. `TestGUIRestoreSession` saves, quits and restores
-    with a fake `claude` on PATH that reports a session ID.
+    `XDG_STATE_HOME`, and their own job root (`BUNK_GUI_JOBS_DIR`).
+    `TestGUIRestoreSession` saves, quits and restores with a fake
+    `claude` on PATH that reports a session ID.
   - Window tests pass `--agent-home`, a directory with every agent's hooks
     and bunk-present skill installed, so no setup banner comes between a
     scenario's steps; the hook tests pass an empty one or one with

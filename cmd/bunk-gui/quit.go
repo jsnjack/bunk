@@ -22,7 +22,8 @@ var shellNames = map[string]bool{
 // busy returns the pane's foreground process and whether it is something
 // other than the pane's own shell waiting at its prompt.
 func (p *Pane) busy() (string, bool) {
-	if p.s == nil || p.s.Cmd == nil || p.s.Cmd.Process == nil || p.exited || p.removeOnce {
+	// Closing a job pane stops showing the job; the command goes on.
+	if p.s == nil || p.s.Cmd == nil || p.s.Cmd.Process == nil || p.exited || p.removeOnce || p.job != nil {
 		return "", false
 	}
 	pid := p.s.Cmd.Process.Pid

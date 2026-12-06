@@ -98,6 +98,9 @@ func (p *Pane) badgeInput() badges.Input {
 	in.ScrollOffset = p.tv.sbOff
 	in.Agent, in.State, in.Notice = st.Agent, st.State, st.Notice
 	in.CommandState, in.Command = p.mark.State, p.mark.Name
+	if p.job != nil {
+		in.CommandState, in.Command = p.job.mark()
+	}
 	in.Zoomed = p.tab != nil && p.tab.zoom == p
 	in.Flash = p.flash
 	in.Where, in.AltScreen = p.whereOf(st), p.tv.alt

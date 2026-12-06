@@ -47,6 +47,7 @@ input and drawing.
 | `internal/badges/` | Pane badges of both front ends: which show, their order, text and fitting |
 | `internal/theme/` | Colour themes of both front ends: built-in and custom themes, `[ui]` overrides, badge colours |
 | `internal/restore/` | bunk-gui's saved windows: snapshots, slots, scrollback files, each agent's resume command |
+| `internal/jobs/` | Agents' long commands in bunk-gui's job panes: `bunk-gui run`, the job directory under /tmp, the pane's side |
 | `internal/boxdraw/` | Cell masks for the box drawing, block, braille and powerline characters bunk-gui draws itself |
 | `third_party/tcell/` | tcell v2.13.9 with overline, keypad and keycap-width patches |
 | `scripts/` | `headless-gui.sh`, `screenshots.sh`, `benchcheck/`, terminal feature scripts |

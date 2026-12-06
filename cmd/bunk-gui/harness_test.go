@@ -284,8 +284,9 @@ func runGUI(t *testing.T, sc scenario) *guiRun {
 	must(t, os.WriteFile(shrc, []byte("PS1='$ '\n"), 0o600))
 	// Saved windows (restore.go) stay in the scenario's directory: the
 	// wrapper reads XDG_STATE_HOME_TEST, as it sets XDG_STATE_HOME itself.
+	// So do jobs (jobpane.go), apart from the user's /tmp/bunk-gui-UID.
 	cmd.Env = append(os.Environ(), "SHELL=/bin/sh", "ENV="+shrc, "HISTFILE=/dev/null", "BUNK_TEST_DIR="+dir,
-		"XDG_STATE_HOME_TEST="+filepath.Join(dir, "state"))
+		"XDG_STATE_HOME_TEST="+filepath.Join(dir, "state"), "BUNK_GUI_JOBS_DIR="+filepath.Join(dir, "jobroot", "jobs"))
 	cmd.Env = append(cmd.Env, sc.env...)
 	var stdout *os.File
 	stdout, err = os.Create(filepath.Join(dir, "stdout.txt"))

@@ -11,6 +11,7 @@ import (
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
 
 	"bunk/internal/input"
+	"bunk/internal/jobs"
 	"bunk/internal/notify"
 	"bunk/internal/session"
 )
@@ -41,6 +42,9 @@ type Tab struct {
 	// seen: the user marked the tab as seen; the next syncAlerts treats
 	// its panes as watched once.
 	seen bool
+	// jobsHidden: the user hid the tab's job panes (jobpane.go); new ones
+	// join them hidden.
+	jobsHidden bool
 }
 
 // node is a BSP tree node: a pane (leaf) or a split of two subtrees.
@@ -337,6 +341,9 @@ func (a *App) removePane(p *Pane) {
 	if p.token != "" {
 		a.notify.Unregister(p.token)
 	}
+	if p.job != nil {
+		jobs.Remove(a.jobsRoot, p.job.dir) // the command goes on without its pane
+	}
 	p.s.Close()
 }
 
@@ -346,6 +353,14 @@ func (a *App) removePane(p *Pane) {
 // (and in --dump), then the app quits.
 func (a *App) paneDone(p *Pane) {
 	if p.removeOnce || a.exitArmed {
+		return
+	}
+	if p.job != nil {
+		// A job pane stays until the user closes it. Its status is known
+		// once the child has exited.
+		if p.exited {
+			a.jobEnded(p)
+		}
 		return
 	}
 	t := p.tab
@@ -366,43 +381,58 @@ func (a *App) paneDone(p *Pane) {
 // aspect (side by side when wider than tall). The new pane starts in p's
 // directory; with args it runs them (e.g. a shell inside p's container).
 func (a *App) split(p *Pane, args []string) *Pane {
+	w, h := p.widget.Width(), p.widget.Height()
+	return a.insertPane(p, args, h > w, 0.5, true) // stack top/bottom when taller than wide
+}
+
+// insertPane puts a new pane running args after p: below it when
+// vertical, else to its right, with share of the room left to p. With
+// focus the new pane takes the keyboard focus and a zoom ends; without,
+// the focus stays and a zoom or hidden job panes keep the new pane out of
+// sight.
+func (a *App) insertPane(p *Pane, args []string, vertical bool, share float64, focus bool) *Pane {
 	t := p.tab
 	n := t.find(p)
 	if n == nil {
 		return nil
 	}
-	if t.zoom != nil {
+	if t.zoom != nil && focus {
 		t.unzoom()
 	}
 	w, h := p.widget.Width(), p.widget.Height()
-	vertical := h > w // stack top/bottom when taller than wide
-	cols, rows := max(2, p.cols/2), p.rows
+	cols, rows := max(2, int(float64(p.cols)*(1-share))), p.rows
 	if vertical {
-		cols, rows = p.cols, max(1, p.rows/2)
+		cols, rows = p.cols, max(1, int(float64(p.rows)*(1-share)))
 	}
 	np := a.newPane(t, args, p.s.Cwd(), cols, rows)
 	if np == nil {
 		return nil
 	}
 	orient := gtk.OrientationHorizontal
+	size := w
 	if vertical {
-		orient = gtk.OrientationVertical
+		orient, size = gtk.OrientationVertical, h
 	}
 	a.win.SetFocus(nil) // see closePane
 	paned := a.newPaned(orient, n)
 	t.replace(n, paned)
 	paned.SetStartChild(p.frame)
 	paned.SetEndChild(np.frame)
-	if vertical {
-		paned.SetPosition(h / 2)
+	if size > 1 {
+		paned.SetPosition(int(float64(size) * share))
 	} else {
-		paned.SetPosition(w / 2)
+		n.ratio = share // a tab not shown yet: once GTK lays it out (newPaned)
 	}
 	old := &node{pane: p, parent: n}
 	n.pane, n.paned, n.vertical = nil, paned, vertical
 	n.a, n.b = old, &node{pane: np, parent: n}
-	np.widget.GrabFocus()
-	t.focus = np
+	if focus {
+		t.focus = np
+	}
+	if t.focus != nil && a.active == t {
+		t.focus.widget.GrabFocus()
+	}
+	t.syncVisible()
 	t.restyle()
 	a.refreshChrome()
 	return np
@@ -473,6 +503,9 @@ func (a *App) closePane(p *Pane) {
 	}
 	if t.focus == p {
 		t.focus = t.firstPane(sib)
+		if f := t.focus; f.job != nil && f.job.owner != nil && !f.job.owner.removeOnce && f.job.owner.tab == t {
+			t.focus = f.job.owner
+		}
 	}
 	// Drop the keyboard focus while widgets move between GtkPaneds, which
 	// otherwise keep dangling focus children.
@@ -488,6 +521,15 @@ func (a *App) closePane(p *Pane) {
 		par.parent.a = sib
 	default:
 		par.parent.b = sib
+	}
+	if !t.hasJobs() {
+		t.jobsHidden = false
+	}
+	t.syncVisible()
+	if !t.shown(t.focus) {
+		if f := t.firstShown(); f != nil {
+			t.focus = f
+		}
 	}
 	if a.active == t {
 		t.focus.widget.GrabFocus() // re-parenting dropped the focus
@@ -517,13 +559,7 @@ func (t *Tab) toggleZoom(p *Pane) {
 		return
 	}
 	t.zoom = p
-	for c := n; c.parent != nil; c = c.parent {
-		sib := c.parent.a
-		if sib == c {
-			sib = c.parent.b
-		}
-		sib.widget().(interface{ SetVisible(bool) }).SetVisible(false)
-	}
+	t.syncVisible()
 	t.restyle()
 	p.syncBadges()
 }
@@ -531,16 +567,7 @@ func (t *Tab) toggleZoom(p *Pane) {
 func (t *Tab) unzoom() {
 	was := t.zoom
 	t.zoom = nil
-	var walk func(n *node)
-	walk = func(n *node) {
-		if n == nil {
-			return
-		}
-		n.widget().(interface{ SetVisible(bool) }).SetVisible(true)
-		walk(n.a)
-		walk(n.b)
-	}
-	walk(t.root)
+	t.syncVisible()
 	t.restyle()
 	if was != nil {
 		was.syncBadges()
@@ -592,7 +619,7 @@ func (t *Tab) moveFocusIn(dx, dy, tries int) {
 	var best *Pane
 	bestScore := 1e18
 	for _, p := range t.panes() {
-		if p == cur {
+		if p == cur || !t.shown(p) {
 			continue
 		}
 		b, ok := p.widget.ComputeBounds(t.holder)

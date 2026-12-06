@@ -91,6 +91,7 @@ var defaultKeys = map[string][]string{
 	"rename_tab":        nil,
 	"documents":         nil,
 	"open_in_panel":     nil,
+	"toggle_jobs":       nil,
 	"next_tab":          {"ctrl+right", "ctrl+down"},
 	"prev_tab":          {"ctrl+left", "ctrl+up"},
 	"move_tab_left":     {"ctrl+shift+pgup"},

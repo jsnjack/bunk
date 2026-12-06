@@ -230,6 +230,8 @@ func (a *App) runAction(name string, termKey bool) bool {
 		return global(func() { a.toggleDocuments(t) })
 	case "open_in_panel":
 		return global(func() { a.pickPreview(t) })
+	case "toggle_jobs":
+		return global(func() { a.toggleJobs(t) })
 	case "new_window":
 		return global(a.openWindow)
 	case "next_tab":

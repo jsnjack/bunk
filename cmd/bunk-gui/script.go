@@ -71,7 +71,7 @@ import (
 // Window and tabs:
 //
 //	new-tab [CMD] | close-tab | next-tab | prev-tab | select-tab N (1-based)
-//	split [container] | close-pane | zoom | focus left|right|up|down
+//	split [container] | close-pane | zoom | toggle-jobs | focus left|right|up|down
 //	fake-container TYPE ID           pretend the focused pane runs in a container
 //	layout bar|rail | rail open|closed | font +|-|0 | menu open|close | menu-item LABEL | menu-check
 //	switcher [filter TEXT|enter|close] | jump
@@ -400,6 +400,8 @@ func (a *App) doAction(action string, done func()) {
 		a.closePane(p)
 	case "zoom":
 		a.active.toggleZoom(p)
+	case "toggle-jobs":
+		a.toggleJobs(a.active)
 	case "focus":
 		d, ok := focusDirs[arg]
 		if !ok {
