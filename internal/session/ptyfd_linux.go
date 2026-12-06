@@ -6,7 +6,7 @@ import (
 	"syscall"
 )
 
-// pollable returns the PTY master f as a file served by the runtime's
+// Pollable returns the PTY master f as a file served by the runtime's
 // poller (epoll), so Close interrupts a Read pending in ReadLoop.
 //
 // creack/pty leaves the master in blocking mode: its ioctls call Fd, which
@@ -16,11 +16,11 @@ import (
 // leaves a process behind (`server &`, then exit) would keep the master,
 // ReadLoop and the emulator alive after the front end closed the session.
 //
-// pollable duplicates the descriptor, makes it non-blocking and wraps it
+// Pollable duplicates the descriptor, makes it non-blocking and wraps it
 // with os.NewFile, which registers it with the poller. Fd on a file made
 // this way does not switch it back to blocking mode. Resizes still go
 // through Setsize (ptyfd.go), which holds the descriptor during the ioctl.
-func pollable(f *os.File) (*os.File, error) {
+func Pollable(f *os.File) (*os.File, error) {
 	rc, err := f.SyscallConn()
 	if err != nil {
 		return nil, fmt.Errorf("pollable pty: %w", err)

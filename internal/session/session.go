@@ -344,7 +344,7 @@ func Start(o Options) (*Session, error) {
 		return nil, fmt.Errorf("pty.StartWithSize: %w", err)
 	}
 	// A pollable master lets Close end ReadLoop (ptyfd_linux.go).
-	if p, err := pollable(ptmx); err != nil {
+	if p, err := Pollable(ptmx); err != nil {
 		L().Warn("session: PTY master stays blocking", "id", o.ID, "err", err)
 	} else {
 		ptmx = p
