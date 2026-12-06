@@ -492,7 +492,9 @@ func presentHook(args, env []string, stdin io.Reader) {
 
 // sessionHint is the context the SessionStart hook gives an agent in a
 // bunk-gui pane, %[1]s the program. Agents cannot see the environment, so
-// without it they cannot tell that the bunk-present skill applies.
+// without it they cannot tell that the bunk-present skill applies, nor
+// that bunk-gui run shows their long commands in a job pane. That command
+// is bunk-gui's alone, whichever program runs the hook.
 const sessionHint = "This terminal is bunk-gui, which shows documents in a panel beside you. " +
 	"When you write a plan, spec, design, report, comparison or explanation for the user to read " +
 	"(not code or logs), make it one self-contained HTML page, interactive where that helps " +
@@ -504,7 +506,11 @@ const sessionHint = "This terminal is bunk-gui, which shows documents in a panel
 	"The panel reloads the file whenever you save it. " +
 	"The user's questions, reviews and replies arrive as your input, starting \"About FILE › Section:\" or \"Review of FILE:\". " +
 	"Load the bunk-present skill before you write the page: it has bunk's stylesheet and components, " +
-	"Mermaid, KaTeX, ECharts, Graphviz and D3, all without the network."
+	"Mermaid, KaTeX, ECharts, Graphviz and D3, all without the network. " +
+	"Run a long command the user may want to watch, such as a test suite, a build, a dev server or a migration " +
+	"(not a quick lookup), as `bunk-gui run --title TITLE -- CMD`, in the foreground or in the background: " +
+	"CMD opens in a pane below yours, where the user watches it and can answer its prompts, " +
+	"and you still get its output as plain text and its exit status."
 
 // sessionDocsHint follows sessionHint when the conversation presented
 // documents before, %[1]s their paths.

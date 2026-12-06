@@ -437,7 +437,8 @@ runs in bunk-gui and that the panel is there. Three things tell it:
    reports the page's problems and opens `FILE#heading-id` at a heading,
    to colour pages with the theme's variables so they follow the user's
    light or dark theme, how the user's questions, reviews and replies
-   arrive, and that the bunk-present skill has the rest. When the
+   arrive, that the bunk-present skill has the rest, and to run long
+   commands with `bunk-gui run`, which shows them in a job pane. When the
    conversation presented documents before (the hook's `session_id` in
    bunk-gui's list of documents), it lists the ten newest that still
    exist in the panel again, oldest first so the newest is current, and
@@ -485,8 +486,10 @@ scratch directory; to fix the problems the command reports and point the
 user to a heading with `FILE#heading-id`; to colour pages with the theme's
 variables; which formats work, and the components and libraries of bunk's
 assets (the kit, Mermaid, KaTeX, ECharts, Graphviz, D3, highlight.js,
-reply buttons) with their markup; and how the user's questions, reviews
-and replies arrive. A new version of bunk with a changed skill shows the
+reply buttons) with their markup; how the user's questions, reviews
+and replies arrive; and, in its "Long commands" section, to run test
+suites, builds and dev servers with `bunk-gui run`, which shows them in a
+job pane below the agent's ([gui.md](gui.md#job-panes)). A new version of bunk with a changed skill shows the
 installed copies as outdated, and bunk-gui's banner offers to update them.
 
 ## Protocol

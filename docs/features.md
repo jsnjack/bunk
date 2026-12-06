@@ -109,7 +109,8 @@ Agents can show you what they wrote in a panel beside the tab's panes
   Show button names each new one, and "Show documents" counts them. When Claude Code or
   Copilot CLI asks you to approve a plan, the plan opens in the panel.
 - In a bunk-gui pane, the hooks tell each agent at session start that the
-  panel is there and how to present to it.
+  panel is there and how to present to it, and to run long commands with
+  `bunk-gui run` so they show in a job pane.
 - `bunk present FILE#heading` opens the document at that heading, so the
   agent can point you to what it changed.
 - `bunk present FILE` waits for the page to draw and tells the agent what

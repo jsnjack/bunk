@@ -1,6 +1,6 @@
 ---
 name: bunk-present
-description: Show the user a document you wrote - a plan, spec, design, report, comparison, diagram or explanation, best as an interactive HTML page - in a panel beside the terminal, where they read it, click through it, ask about passages, review it and reply, and see your edits live. Use it whenever you write such a document for the user to read while you run inside bunk; bunk-gui says so at session start, and bunk sets BUNK_NOTIFY_SESSION.
+description: Show the user a document you wrote - a plan, spec, design, report, comparison, diagram or explanation, best as an interactive HTML page - in a panel beside the terminal, where they read it, click through it, ask about passages, review it and reply, and see your edits live. Use it whenever you write such a document for the user to read while you run inside bunk; bunk-gui says so at session start, and bunk sets BUNK_NOTIFY_SESSION. It also covers running long commands (tests, builds, dev servers) in a bunk-gui pane the user can watch.
 ---
 
 # Presenting documents in bunk
@@ -127,3 +127,26 @@ A review, several comments at once:
 A reply from one of the page's buttons: "About FILE › Section:" and the
 button's text. Answer each comment, and when the user asks for changes,
 edit the file in place: the panel reloads and marks what changed.
+
+## Long commands
+
+In bunk-gui, run a command the user may want to watch through
+`bunk-gui run`:
+
+    bunk-gui run --title "unit tests" -- make test
+
+Test suites, builds, dev servers, migrations and installs qualify; quick
+lookups such as ls, grep or git status do not. CMD opens in a job pane
+below your pane without taking the user's keyboard. They watch it there
+and can type into it, for example to answer a prompt.
+
+You get CMD's output as plain text, without colours or redrawn progress
+lines, and its exit status as bunk-gui run's own, so use it as you would
+CMD itself, in the foreground or in the background. CMD's standard input
+is the pane, not yours, and PAGER and GIT_PAGER are cat. Outside
+bunk-gui, or where your sandbox keeps it from the pane, it runs CMD
+directly.
+
+Permission rules see `bunk-gui run` as the command. If the user would
+rather approve the command alone, or asks you to stop wrapping commands,
+run them directly.

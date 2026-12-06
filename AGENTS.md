@@ -270,7 +270,8 @@ Agents ([docs/agent-internals.md](docs/agent-internals.md)):
   writes an agent's configuration only when the user asks for it. One
   banner offers an agent's hooks and its bunk-present skill.
 - Agents cannot see their environment: a SessionStart hook tells them in a
-  bunk-gui pane that the panel is there, and the skill asks for HTML.
+  bunk-gui pane that the panel is there and to run long commands with
+  `bunk-gui run`, and the skill asks for HTML.
 - Codex's hooks need `daemon_auto_start = false`: its shared app-server
   daemon gives every session the token of the pane that first started
   Codex. bunk's Codex setup writes the setting.

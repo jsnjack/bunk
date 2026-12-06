@@ -486,7 +486,10 @@ panel gives the panes their width back.
 - Agents cannot see their environment, so the snippets' SessionStart hook
   (`present --session-start AGENT -`) tells them, in a bunk-gui pane
   only (`TERM_PROGRAM=bunk-gui`), that the panel is there and how to
-  present (`sessionHint`), in each agent's additionalContext form.
+  present (`sessionHint`), in each agent's additionalContext form. The
+  same note tells them to run long commands with `bunk-gui run` (Job
+  panes), and the skill's "Long commands" section has the details: the
+  skill's description names that task too, so agents load it for it.
 - `bunk present install AGENT` writes the bunk-present skill
   (`skills/bunk-present/SKILL.md` for claude, codex and copilot), which
   tells agents when and how to present; Preferences offers it too. Its
