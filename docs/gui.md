@@ -510,7 +510,8 @@ panel gives the panes their width back.
 - bunk-gui restores sessions (`restore.go`, `internal/restore`).
   - Each window holds a slot in `$XDG_STATE_HOME/bunk-gui/windows`:
     `<id>.json` (tabs, split ratios, focus, zoom, and each pane's
-    directory, agent, agent session ID and ssh or mosh argv), `<id>/`
+    directory, agent, agent session ID, the command its program reported
+    through OSC 7577, and ssh or mosh argv), `<id>/`
     with each pane's scrollback (`Session.History`), and `<id>.lock`,
     which the running window holds with flock. Files are 0600, in a 0700
     directory.
@@ -531,6 +532,17 @@ panel gives the panes their width back.
     (`Status.AgentSession`), else the directory's latest conversation
     when no other pane ran that agent there. Remote agents are not
     resumed.
+  - A command a program reported through OSC 7577 (`Session.Resume`, Rex's
+    Program Resume Protocol) wins over the agent's. Panes get a token only
+    while restore is on (`Options.ResumeReports`). The protocol forbids
+    building shell text from its arguments, so the pane writes them to a
+    0600 launch file under `$XDG_RUNTIME_DIR/bunk-gui/` and types
+    `bunk-gui resume FILE` (`restore.WriteLaunch`). That hidden command
+    reads and removes the file, changes to the reported directory (one the
+    program reported that is gone stops it), finds the program on the
+    shell's PATH and execs it, so the program runs once, as a job of the
+    shell, after its start-up files. `TestGUIRestoreResumeProtocol`
+    restores a script that reports a command with `$(…)` in an argument.
   - A split's ratio is applied when GTK first lays it out (`node.ratio`,
     `newPaned`), so tabs not shown yet get theirs when selected. The
     containers' focus children point at the focused pane, or GTK would

@@ -142,6 +142,19 @@ type Session struct {
 	remoteClient      bool        // ssh or mosh runs in the foreground
 	statusHook        func()      // Hooks.StatusChanged, set by Run, for Notify
 	shown             agentView   // the agent state StatusChanged last announced
+	// programs are the records of OSC 7501 reports (progstatus.go), and
+	// programSeq counts their updates.
+	programs   []programRecord
+	programSeq uint64
+
+	// resumeToken is the OSC7577_TOKEN the child got, "" without one; set
+	// before the session runs and read without the lock. resumes are the
+	// accepted OSC 7577 reports (resume.go), resumeSeq counts them, and
+	// resumeTimes holds the time of each pid's last report. Protected by mu.
+	resumeToken string
+	resumes     []resumeRecord
+	resumeSeq   uint64
+	resumeTimes map[int]int64
 
 	// Commands the shell runs (command.go). Protected by mu.
 	cmd          runningCommand // the command the shell runs now
@@ -220,6 +233,11 @@ type Options struct {
 	// their state (internal/notify). Inherited values are always removed;
 	// "" exports nothing.
 	NotifySocket, NotifySession string
+	// ResumeReports exports a new random token to the child as
+	// OSC7577_TOKEN and accepts the OSC 7577 reports that prove they know
+	// it, for Resume. An inherited token is always removed, and none is
+	// exported while bunk runs as root.
+	ResumeReports bool
 	// KnownToken reports whether the front end issued token, for reports
 	// that arrive in the session's output (OSC 1337 SetUserVar=bunk_notify).
 	// A known token is accepted in any session; other reports only while
@@ -288,11 +306,13 @@ func Start(o Options) (*Session, error) {
 	// • COLORTERM=truecolor - tells colour-aware apps 24-bit RGB works.
 	// • BUNK_NOTIFY_SOCKET/BUNK_NOTIFY_SESSION come only from Options, so a
 	//   session never reports to the front end that started its parent.
+	// • OSC7577_TOKEN comes only from Options.ResumeReports: a terminal
+	//   never passes its own token on.
 	filtered := make([]string, 0, len(os.Environ()))
 	for _, e := range os.Environ() {
 		if !strings.HasPrefix(e, "TERM=") && !strings.HasPrefix(e, "COLORTERM=") &&
 			!strings.HasPrefix(e, "VTE_VERSION=") && !strings.HasPrefix(e, EnvNotifySocket+"=") &&
-			!strings.HasPrefix(e, EnvNotifySession+"=") {
+			!strings.HasPrefix(e, EnvNotifySession+"=") && !strings.HasPrefix(e, EnvResumeToken+"=") {
 			filtered = append(filtered, e)
 		}
 	}
@@ -306,6 +326,13 @@ func Start(o Options) (*Session, error) {
 	}
 	if o.NotifySession != "" {
 		cmd.Env = append(cmd.Env, EnvNotifySession+"="+o.NotifySession)
+	}
+	resumeToken := ""
+	if o.ResumeReports && os.Geteuid() != 0 {
+		resumeToken = newResumeToken()
+	}
+	if resumeToken != "" {
+		cmd.Env = append(cmd.Env, EnvResumeToken+"="+resumeToken)
 	}
 
 	cellWidth, cellHeight := VirtualCellPixels(o.CellAspect)
@@ -338,11 +365,13 @@ func Start(o Options) (*Session, error) {
 		backspace:       o.Backspace,
 		agents:          o.Agents,
 		knownToken:      o.KnownToken,
+		resumeToken:     resumeToken,
 		exited:          make(chan struct{}),
 		timing:          o.Timing,
 	}
 	s.out.inputCap = o.InputBytes
 	s.oscScan.status = s.onStatusOSC
+	s.oscScan.reset = s.onReset
 	s.Term = vt10x.New(vt10x.WithSize(o.Cols, o.Rows), vt10x.WithScrollCallback(s.OnScrollRow), vt10x.WithBellCallback(s.onBell),
 		vt10x.WithScrollbackClearCallback(s.OnScrollbackClear), vt10x.WithGraphicsReply(s.reply), vt10x.WithCellPixels(cellWidth, cellHeight),
 		vt10x.WithLinkReferences(s.MarkLinks), s.imageStore(o.ImageBytes))
@@ -745,6 +774,7 @@ const (
 	terminalQueryOSC10
 	terminalQueryOSC11
 	terminalQueryOSC12
+	terminalQueryOSC7501 // program status feature detection (progstatus.go)
 	terminalQueryDA3
 	terminalQueryDSR
 	terminalQueryDECRQSS
@@ -817,6 +847,10 @@ func (s *Session) replyTerminalQuery(q terminalQuery) {
 		s.replyOSCColorQuery(11, vt10x.DefaultBG, s.ThemeBG)
 	case terminalQueryOSC12:
 		s.replyOSCColorQuery(12, vt10x.DefaultCursor, s.ThemeCursor)
+	case terminalQueryOSC7501:
+		// The plain reply means every state and kind of the protocol's
+		// first revision.
+		s.reply([]byte("\x1b]7501;?\x1b\\"))
 	}
 }
 
@@ -988,6 +1022,8 @@ func parseOSCQuery(data []byte, start, end int) (terminalQuery, bool) {
 		return terminalQuery{start: start, end: end, kind: terminalQueryOSC11}, true
 	case "12;?":
 		return terminalQuery{start: start, end: end, kind: terminalQueryOSC12}, true
+	case "7501;?":
+		return terminalQuery{start: start, end: end, kind: terminalQueryOSC7501}, true
 	default:
 		return terminalQuery{}, false
 	}

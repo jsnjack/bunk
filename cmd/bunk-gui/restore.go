@@ -385,9 +385,13 @@ func (a *App) restoreTab(rt restore.Tab, cmds []string, slot *restore.Slot, save
 }
 
 // restorePane starts a shell for rp in its directory, with its scrollback
-// unless cmd resumes its agent, and types cmd, or the ssh or mosh command
-// line it ran without running it.
+// unless it resumes a program, and types the line that runs the command
+// its program reported (resumeLine), else cmd, which resumes its agent, or
+// the ssh or mosh command line it ran without running it.
 func (a *App) restorePane(t *Tab, rp *restore.Pane, cmd string, slot *restore.Slot, saved time.Time, cols, rows int) *Pane {
+	if line := resumeLine(rp.Resume); line != "" {
+		cmd = line
+	}
 	dir := rp.Cwd
 	if fi, err := os.Stat(dir); dir == "" || !filepath.IsAbs(dir) || err != nil || !fi.IsDir() {
 		dir = "" // gone: the shell starts where bunk-gui did
@@ -412,6 +416,27 @@ func (a *App) restorePane(t *Tab, rp *restore.Pane, cmd string, slot *restore.Sl
 		}
 	}
 	return p
+}
+
+// resumeLine writes r to a launch file and returns the shell line that runs
+// it once, "bunk-gui resume FILE" (restore.WriteLaunch), or "" when r is
+// nil or cannot run.
+func resumeLine(r *restore.Resume) string {
+	if !r.Valid() {
+		return ""
+	}
+	exe, err := os.Executable()
+	dir := restore.LaunchDir(os.Getenv)
+	if err != nil || dir == "" {
+		slog.Debug("restore: cannot resume a program", "exe_err", err, "launch_dir", dir)
+		return ""
+	}
+	path, err := restore.WriteLaunch(dir, *r)
+	if err != nil {
+		slog.Warn("restore: write launch file", "err", err)
+		return ""
+	}
+	return restore.ShellQuote([]string{exe, "resume", path})
 }
 
 // typeWhenReady writes text to p once its shell has printed its prompt and
@@ -611,7 +636,9 @@ func (a *App) snapshotPane(p *Pane) *restore.Pane {
 	if rp.Cwd == "" {
 		rp.Cwd = p.s.Cwd()
 	}
-	if remoteClients[st.Process] && st.Host == "" && p.s.Cmd != nil && p.s.Cmd.Process != nil {
+	if r, ok := p.s.Resume(time.Now()); ok {
+		rp.Resume = restore.ResumeOf(r)
+	} else if remoteClients[st.Process] && st.Host == "" && p.s.Cmd != nil && p.s.Cmd.Process != nil {
 		rp.Remote = session.FgProcessCmdline(p.s.Cmd.Process.Pid)
 	}
 	if p.histSaved.Load() {

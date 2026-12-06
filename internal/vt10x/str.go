@@ -170,6 +170,7 @@ func (t *State) handleSTR() {
 				}
 			}
 			// TODO: redraw on successful colour set
+		case 7501, 7577: // program status and resume: internal/session reads and answers them
 		default:
 			t.logf("unknown OSC command %d\n", d)
 			// TODO: s.dump()

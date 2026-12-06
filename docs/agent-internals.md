@@ -31,6 +31,20 @@ the code.
   through `internal/notify` (`docs/agent-hooks.md`); `Session.Notify` takes
   priority over inference until `AcknowledgeAs`, `clear` or a foreground
   change.
+  - Any program can report through OSC 7501, Rex's Program Status Protocol
+    (`progstatus.go`). Its records rank below a hook report and above
+    inference: the view shows the most urgent record (blocked, done, error,
+    working, idle, as `urgency` ranks agent states), named after the agent
+    the foreground names, else the record's `app`, else "agent", with
+    `Status.Reported` true. A record of a child id prefixes its title to the
+    notice. Records follow events the session already sees rather than a
+    heartbeat: working, blocked and idle ones end at OSC 133;A, and those of
+    a process group other than the shell's when it leaves the foreground;
+    what the shell's own group reported, as a shell function does, lasts to
+    the prompt. Done and error records end at any acknowledgement, and a
+    blocked one only when its program reports again or stops, so an answer
+    the program has not yet taken keeps it. A command whose program
+    reports does not notify again as a long command.
   - A reported needs-you means the agent still waits, so looking at the
     pane leaves it: focus, Alt+A, a notification click and keys that answer
     nothing (`AckSeen`) keep it, Enter (`AckAnswer`) and Esc or Ctrl+C

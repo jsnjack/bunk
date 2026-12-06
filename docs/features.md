@@ -136,6 +136,11 @@ finds windows that are no longer open, a banner asks whether to restore them.
   latest conversation (`claude --continue`), unless two panes ran that agent in
   the same folder. Agent panes skip the old scrollback, because the agent
   prints its conversation again.
+- A program that tells the terminal how to resume it, through the Program
+  Resume Protocol (OSC 7577) that Rex introduced, runs that command again in
+  its pane, in place of any agent resume command. bunk-gui types
+  `bunk-gui resume FILE`, which runs the program with its arguments exactly as
+  it reported them.
 - A pane that ran `ssh` or `mosh` gets that command typed at the prompt, but
   not run. Other commands are not restarted.
 - Windows closed together are offered together, also while other bunk-gui

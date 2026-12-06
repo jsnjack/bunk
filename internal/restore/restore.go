@@ -84,6 +84,9 @@ type Pane struct {
 	// Remote is the argv of ssh or mosh in the foreground, which a
 	// restored pane types without running.
 	Remote []string `json:"remote,omitempty"`
+	// Resume is the command the pane's program reported through OSC 7577
+	// to bring itself back (launch.go); it wins over Agent's.
+	Resume *Resume `json:"resume,omitempty"`
 	// History names the file of the pane's scrollback in the slot's
 	// directory, "" without one.
 	History string `json:"history,omitempty"`

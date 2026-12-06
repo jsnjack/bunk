@@ -683,6 +683,7 @@ func (s *Session) trackFgProcess(h Hooks, done <-chan struct{}) {
 		ct, cn, sshHost := lastCT, lastCN, lastSSHHost
 		pgidChanged := pgid != lastPGID
 		statusChanged := s.refreshStatus(shellPid, pgid, name, pgidChanged)
+		s.sweepResumes(time.Now())
 		if pgidChanged {
 			lastPGID = pgid
 			ct, cn = "", ""

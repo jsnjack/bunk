@@ -337,3 +337,77 @@ func TestGUIRestoreOff(t *testing.T) {
 		t.Errorf("%d saved windows, want the one written before", n)
 	}
 }
+
+// fakeResumable is a program on PATH that logs its arguments, reports
+// through OSC 7577 how to resume it, as the protocol's wrapper example
+// does, and waits for input. Its resume command holds an argument that a
+// shell would expand.
+const fakeResumable = `#!/bin/sh
+printf '%s\n' "$*" >> "$PROG_LOG"
+if [ -n "$OSC7577_TOKEN" ]; then
+  args=$(for a in fakeprog --resumed 'a b $(touch pwned)'; do printf '%s' "$a" | base64 | tr -d '\n'; echo; done | paste -sd, -)
+  body=$(printf 'pid=%s:time=%s:argv=%s' "$$" "$(date +%s)" "$args")
+  mac=$(printf '%s:%s' "$body" "$OSC7577_TOKEN" | sha256sum | cut -c1-64)
+  printf '\033]7577;%s:mac=%s\033\\' "$body" "$mac"
+fi
+echo "fakeprog ready"
+while read -r line; do :; done
+`
+
+// TestGUIRestoreResumeProtocol: a program that reports its resume command
+// through OSC 7577 is saved with it, and Restore runs that command through
+// bunk-gui resume, each argument as it was reported, never as shell text.
+func TestGUIRestoreResumeProtocol(t *testing.T) {
+	t.Parallel()
+	state := t.TempDir()
+	env, _ := restoreEnv(t, state)
+	bin := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(bin, "fakeprog"), []byte(fakeResumable), 0o755))
+	progLog := filepath.Join(bin, "prog.log")
+	work := t.TempDir()
+	env = append(env, "PATH="+bin+":"+os.Getenv("PATH"), "PROG_LOG="+progLog)
+	runGUI(t, scenario{
+		env:  env,
+		args: []string{"--size", "100x30"},
+		script: []string{
+			"wait tabs.#=1 focused.line=$",
+			`type cd ` + work + ` && fakeprog first\r`,
+			"wait focused.screen~\"fakeprog ready\"",
+			"restore save",
+			"wait restore.saves>0",
+			"quit",
+		},
+	})
+	saved := savedWindows(t, state)
+	if len(saved) != 1 {
+		t.Fatalf("saved %d windows, want 1", len(saved))
+	}
+	rp := saved[0].Window.Tabs[0].Root.Pane
+	if rp == nil || rp.Resume == nil || strings.Join(rp.Resume.Argv, "|") != "fakeprog|--resumed|a b $(touch pwned)" || rp.Resume.Cwd != work {
+		t.Fatalf("saved pane %+v, resume %+v", rp, rp.Resume)
+	}
+
+	g := runGUI(t, scenario{
+		env:  env,
+		args: []string{"--size", "100x30"},
+		script: []string{
+			"wait tabs.#=1 focused.line=$ restore.banner=true",
+			"restore accept",
+			"wait restore.typed.#=1 focused.screen~\"fakeprog ready\"",
+			"snap resumed",
+			"quit",
+		},
+	})
+	typed := g.snap("resumed").Restore.Typed
+	if len(typed) != 1 || !strings.Contains(typed[0].Text, " resume ") || strings.Contains(typed[0].Text, "fakeprog") {
+		t.Errorf("typed %+v, want bunk-gui resume FILE without the program's arguments", typed)
+	}
+	log, err := os.ReadFile(progLog)
+	must(t, err)
+	if lines := strings.Split(strings.TrimSpace(string(log)), "\n"); len(lines) != 2 || lines[1] != "--resumed a b $(touch pwned)" {
+		t.Errorf("fakeprog ran with %q, want first, then the reported arguments", lines)
+	}
+	if _, err := os.Stat(filepath.Join(work, "pwned")); err == nil {
+		t.Error("an argument ran as shell text")
+	}
+}

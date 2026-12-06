@@ -22,8 +22,17 @@ badges, the tabs and the rail:
 ## Where the state comes from
 
 With hooks, the agent reports its own state, and the report takes priority
-over inference. Without hooks, both front ends infer the state from these
-sources:
+over inference.
+
+Any program can also report its state with the Program Status Protocol
+(OSC 7501) that Rex introduced: a build, a deploy or an agent says it is
+working, blocked on you (for an approval, an answer or a login), done or
+failed, and why. The pane shows it like an agent's state, named after the
+program, and notifies you the same way. A blocked report stays until the
+program reports again or stops; done and failed ones clear when you look at
+the pane.
+
+Without reports, both front ends infer the state from these sources:
 
 - The foreground process names the agent. Both recognise 15 agent CLIs, such
   as claude, codex, copilot and gemini, and bunk-gui's `[[agents]]` adds more.

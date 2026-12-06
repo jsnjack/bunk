@@ -57,6 +57,8 @@ Apps affected: `git diff`, `ls --color`, neovim with LSP, glow, bat, delta, lazy
 | 133 | Shell integration/prompt marking | OK | Forwarded to host so semantic prompt integration and jump-to-prompt can work when the outer terminal supports it; C and D also time commands and give their exit status for long-command notifications; C counts only from a shell whose prompts send D |
 | 9/99/777 | Notifications | OK | Read as an agent's attention request, from a known agent or while ssh/mosh runs in the pane; not forwarded |
 | 1337 SetUserVar=bunk_notify | In-band agent report | OK | Read as an agent status report (docs/remote-agent-status.md); other user variables are ignored; not forwarded |
+| 7501 | Program Status Protocol (Rex, revision 0.4) | OK | `internal/session/progstatus.go`: one record per id (64 at most), shown as the agent state (blocked as needs you, error as failed), named after `app` when no agent is known; `progress` shows like OSC 9;4. Working, blocked and idle records end at OSC 133;A and when the reporting group leaves the foreground; done and error ones at the user's acknowledgement; RIS removes all. Hook reports take priority. `OSC 7501 ; ?` gets `OSC 7501 ; ? ST` in stream order. Accepted from any program, ssh included; texts with control characters are refused and bidi controls removed; not forwarded |
+| 7577 | Program Resume Protocol (Rex, revision 0.6) | OK (bunk-gui) | `internal/session/resume.go`: with session restore on, each pane's child gets its own `OSC7577_TOKEN`; an inherited one never passes on, and none is set as root. Reports must carry the right SHA-256 mac and a time within 60 s; other faults reject the report and forget its owner's records. The owner must be the user's process below the pane's child; its record lasts while it runs plus 2 s, and an ancestor's wins. bunk-gui saves it with the pane and runs it on restore through `bunk-gui resume FILE` (internal/restore/launch.go), never as shell text. bunk's TUI has no restore and sets no token; not forwarded |
 
 Host limitation: an outer terminal that does not disclose a default colour cannot
 be queried accurately for that value. Explicit pane colour overrides remain queryable.
@@ -95,6 +97,7 @@ be queried accurately for that value. Explicit pane colour overrides remain quer
 | XTVERSION (CSI > 0 q) | Terminal version | OK | Responds with DCS >|VTE(8203) ST; VTE_VERSION=8203 set in pane env; used by Claude Code, Neovim, WezTerm for feature detection |
 | XTGETTCAP (DCS + q) | Terminfo capability query | OK | Reports Smulx/Setulc/Su, TN/name, Co/colors (256), RGB (8 bits/channel), navigation/editing keys, keypad Enter, F1–F24, and modified navigation keys (Shift/Alt/Ctrl combinations). Termcap aliases are supported for unmodified keys. Key values follow current application cursor/keypad and Kitty modes; unknown names receive "not found" |
 | DECRQSS | Request setting | OK | SGR (`m`), scroll margins (`r`), and cursor style (`SP q`); unsupported settings receive DCS 0 $ r ST |
+| OSC 7501 ; ? | Program status support | OK | `OSC 7501 ; ? ST`: every state and kind of the first revision |
 
 ---
 

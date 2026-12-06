@@ -192,6 +192,8 @@ func (a *App) newPaneWith(t *Tab, args []string, dir string, cols, rows int, his
 		Agents:     a.settings.Agents,
 		ImageBytes: a.cfg.imageBytes,
 		InputBytes: a.cfg.inputBytes,
+		// Programs report how to resume them (OSC 7577) when restore is on.
+		ResumeReports: a.settings.restore,
 		// Shell start-up files tell bunk-gui apart from the terminal it
 		// was started from, e.g. to start bunk's TUI only outside it.
 		Env: []string{"TERM_PROGRAM=bunk-gui", "TERM_PROGRAM_VERSION=" + Version},

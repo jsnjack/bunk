@@ -101,7 +101,9 @@ design decisions are in [docs/terminal.md](docs/terminal.md).
    terminal state.
 4. For OSC passthrough, bounded `ptyStream` framing runs before `osc.go`
    scanning. OSC 7/52/133 reach the host through `app.oscBuf`; OSC 8 links
-   are stored on glyphs and emitted with their rendered text.
+   are stored on glyphs and emitted with their rendered text. OSC 7501
+   (program status) and 7577 (program resume) stay in the session:
+   `progstatus.go`, `resume.go`.
 
 Two more areas run beside these:
 

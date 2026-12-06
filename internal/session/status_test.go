@@ -191,7 +191,7 @@ func TestParseStatusOSC(t *testing.T) {
 		{133, "D;x", statusOSC{finished: true}, true},
 		{133, "D", statusOSC{finished: true}, true},
 		{133, "C", statusOSC{started: true}, true},
-		{133, "A", statusOSC{}, false},
+		{133, "A", statusOSC{prompt: true}, true}, // ends OSC 7501 runs
 	} {
 		got, ok := parseStatusOSC(tc.num, []byte(tc.payload))
 		if got != tc.want || ok != tc.ok {

@@ -145,6 +145,9 @@ func (s *Session) Status() Status {
 
 		AgentSession: s.agentSession,
 	}
+	if v.progress.State != ProgressNone {
+		st.Progress = v.progress
+	}
 	if r := v.remote; r != (remoteAgent{}) {
 		st.Host, st.Cwd, st.Repo, st.Branch = r.host, r.cwd, r.repo, r.branch
 	}
@@ -191,8 +194,9 @@ func (s *Session) Acknowledge() { s.AcknowledgeAs(AckAnswer) }
 
 // AcknowledgeAs records that the user met the session as how says. It
 // clears a pending attention request and an inferred finished turn, and a
-// done or failed report, so inference shows the session until the agent
-// reports again. A needs-you the agent reported stays while the agent still
+// done or failed report or OSC 7501 record, so inference shows the session
+// until the agent reports again. A blocked OSC 7501 record stays until its
+// program reports again or stops. A needs-you the agent reported stays while the agent still
 // waits: until an answer, or for a held one (Report.Held, a question whose
 // end the agent reports, where a key may only move to the next question)
 // until a cancel (Esc, Ctrl+C). It keeps what
@@ -205,6 +209,7 @@ func (s *Session) AcknowledgeAs(how Ack) {
 	if r := s.report; r.state != AgentNeedsYou || how == AckCancel || how == AckAnswer && !r.held {
 		s.report = agentReport{}
 	}
+	s.seenPrograms()
 	s.workStart = time.Time{}
 	s.Unlock()
 }
@@ -216,6 +221,7 @@ type agentView struct {
 	notice   string
 	reported bool
 	remote   remoteAgent
+	progress Progress // an OSC 7501 record's; ProgressNone leaves OSC 9;4's
 }
 
 // remoteAgent is where an agent that reports in-band runs, from its latest
@@ -253,7 +259,7 @@ func (s *Session) agentChangedNow() bool {
 }
 
 // view requires the session lock. An explicit report takes priority over
-// inference. A remote agent named by its report counts as known, so
+// OSC 7501 records, and they over inference. A remote agent named by its report counts as known, so
 // inference keeps naming it after an acknowledgement.
 func (s *Session) view(now time.Time) agentView {
 	agent := s.agent
@@ -265,6 +271,17 @@ func (s *Session) view(now time.Time) agentView {
 			agent = reportingAgent
 		}
 		return agentView{agent: agent, state: s.report.state, notice: s.report.notice, reported: true, remote: s.remote}
+	}
+	if r, ok := s.topProgram(); ok {
+		// A program's OSC 7501 report names it by its app when no agent is
+		// known, as for cargo or terraform.
+		if agent == "" {
+			agent = s.programApp(r)
+		}
+		if agent == "" {
+			agent = reportingAgent
+		}
+		return agentView{agent: agent, state: r.agentState(), notice: r.notice(), reported: true, remote: s.remote, progress: r.viewProgress()}
 	}
 	if agent == "" && s.remoteClient && s.needsYou {
 		// An OSC 9/99/777 notification from the other end of ssh or mosh.
@@ -467,6 +484,7 @@ func gitRepo(d string) (repo, branch string, ok bool) {
 // statusOSC is what an OSC sequence says about the agent.
 type statusOSC struct {
 	notice    string // attention request text
+	prompt    bool   // the shell starts a prompt (OSC 133;A)
 	started   bool   // a command started (OSC 133;C)
 	finished  bool   // a command finished (OSC 133;D)
 	exitCode  int
@@ -477,8 +495,9 @@ type statusOSC struct {
 // noticeLimit caps the notice text kept for tab labels.
 const noticeLimit = 200
 
-// parseStatusOSC reads an attention request (OSC 9, 99, 777) or a command
-// boundary (OSC 133;C, 133;D) from an OSC payload without its terminator.
+// parseStatusOSC reads an attention request (OSC 9, 99, 777), a prompt
+// (OSC 133;A) or a command boundary (OSC 133;C, 133;D) from an OSC payload
+// without its terminator.
 func parseStatusOSC(num int, p []byte) (statusOSC, bool) {
 	text := string(p)
 	switch num {
@@ -534,6 +553,8 @@ func parseStatusOSC(num int, p []byte) (statusOSC, bool) {
 	case 133:
 		mark, rest, _ := strings.Cut(text, ";")
 		switch mark {
+		case "A":
+			return statusOSC{prompt: true}, true
 		case "C":
 			return statusOSC{started: true}, true
 		case "D":
@@ -557,11 +578,15 @@ func noticeOSC(text string) (statusOSC, bool) {
 }
 
 // cleanNotice makes a notice from untrusted text: control characters become
-// spaces and the result is trimmed and capped. Empty text gives fallback.
+// spaces, characters that change the text's direction go, and the result
+// is trimmed and capped. Empty text gives fallback.
 func cleanNotice(text, fallback string) string {
 	text = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
+		switch {
+		case unicode.IsControl(r):
 			return ' '
+		case isFormatControl(r):
+			return -1
 		}
 		return r
 	}, text)
@@ -587,8 +612,20 @@ const recentlyLeft = 2 * time.Second
 // program while ssh or mosh runs in the foreground: the agent on the other
 // end is out of sight.
 func (s *Session) onStatusOSC(num int, payload []byte) {
-	if num == inBandOSC {
+	switch num {
+	case inBandOSC:
 		s.onInBand(payload)
+		return
+	case programStatusOSC:
+		if rec, ok := parseProgramStatus(payload); ok {
+			pgid := s.fgPGID()
+			s.Lock()
+			s.onProgramStatus(rec, pgid)
+			s.Unlock()
+		}
+		return
+	case programResumeOSC:
+		s.onResume(payload)
 		return
 	}
 	st, ok := parseStatusOSC(num, payload)
@@ -605,6 +642,8 @@ func (s *Session) onStatusOSC(num int, payload []byte) {
 		}
 	case st.notice != "" && (s.agent != "" && !s.agentGone || s.remoteClient):
 		s.needsYou, s.notice = true, st.notice
+	case st.prompt:
+		s.endProgramRuns(func(programRecord) bool { return true })
 	case st.started:
 		if s.agentGone {
 			s.agent, s.agentGone = "", false
@@ -696,6 +735,13 @@ func (s *Session) refreshStatus(shellPid, pgid int, name string, pgidChanged boo
 		// The process group that reported has left the foreground.
 		s.report = agentReport{}
 		changed = true
+	}
+	if pgidChanged {
+		// A program that reported from a group of its own has left the
+		// foreground. What the shell's group reported, as a shell function
+		// does, ends at the next prompt. takeAgentChange below sees the
+		// change.
+		s.endProgramRuns(func(r programRecord) bool { return r.pgid > 0 && r.pgid != pgid && r.pgid != shellPid })
 	}
 	if pgidChanged {
 		if pgid <= 0 || pgid != s.hookedPGID {
