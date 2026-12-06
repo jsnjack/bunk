@@ -108,7 +108,9 @@ internal/restore/   Saved windows for session restore: snapshot types, the
 internal/jobs/      Agents' long commands in bunk-gui's job panes: the job
                     directory under /tmp (jobs.go), `bunk-gui run` (Run:
                     the PTY, the plain-text copy, the exit status), the
-                    pane's side (Attach), FIFO frames, the text filter
+                    pane's side (Attach), FIFO frames, the text filter;
+                    agents' requests for tabs beside the jobs (tabs.go:
+                    Ask, the request checks, the reply)
 
 internal/badges/    Pane status badges for both front ends: which show, their
                     order, text and fitting (Layout); badgetest holds the cases
@@ -169,6 +171,8 @@ cmd/bunk-gui/       GTK4 GUI front end (own Go module; cgo; not built by make ch
                     "bunk-gui job-attach", what the job pane runs (jobs.Attach)
   cmd_resume.go     "bunk-gui resume": runs the command a program reported
                     through OSC 7577, in a restored pane
+  cmd_tab.go        "bunk-gui tab": asks the window for tabs, or waits for the
+                    tabs it opened (jobs.Ask)
   logger.go         slog setup for --debug and --trace; GLib messages arrive through slog
   app.go            App struct, window activation, test-run hooks and statistics
   themes.go         The theme shown: terminal colours, the CSS of the content
@@ -198,6 +202,8 @@ cmd/bunk-gui/       GTK4 GUI front end (own Go module; cgo; not built by make ch
                     rebuilds tabs and splits, resumes agents (--restore)
   jobpane.go        Job panes: watching the job root, opening a pane below
                     the agent's without the focus, its badge, hiding them
+  agenttabs.go      Agents' requests for tabs: the approval banner, opening
+                    the tabs in the background, their states for --wait
   prefs_hooks.go    The Agents page's Setup (each agent's hooks and skill, Set
                     up, Copy snippet) and the banner for an agent without them
   panel.go          The document panel per tab: documents and previews,

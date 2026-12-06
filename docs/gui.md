@@ -566,6 +566,60 @@ panel gives the panes their width back.
     shell, answers one in its pane, and checks the layout, the focus, the
     badges, hiding and a zoom.
 
+## Agent tabs
+
+- An agent asks its window for tabs, each running a command in its own
+  directory, with `bunk-gui tab` (`cmd_tab.go`, `internal/jobs/tabs.go`):
+  `--name N --dir D -- CMD` for one, `bunk-gui tab -` for a batch of JSON
+  lines (`{"name","dir","argv"}`) on stdin. The window opens them only
+  once the user chooses Open in a banner (`agenttabs.go`), because the
+  tabs run outside the agent's sandbox with the user's rights; there is
+  no "always allow". Orchestrators use it to fan out, one tab per app,
+  and steer the agents there.
+  - `jobs.Ask` files a request beside the jobs, `req-*` under the job
+    root (filled as `.req-*` and renamed): `request.json` (the pane's
+    token, the tabs or a wait), then `seen` from the window that issued
+    the token and `reply`, written all at once. Ask removes the directory
+    once it has the reply, and on SIGINT, SIGTERM or SIGHUP; the window
+    sees it go and withdraws the banner. Files, not the socket, for the
+    reason job panes use them: a Codex agent in its workspace-write
+    sandbox can ask too.
+  - Both sides check the request (`Request.Check`): at most 32 tabs, each
+    with a clean absolute directory and a command a launch file can run
+    (`session.ValidResume`), and no control or bidi formatting characters
+    in names, directories and arguments, so the banner shows exactly what
+    runs. The client resolves `~/` and relative directories and refuses a
+    missing one; the window checks again before it shows the request.
+  - Without a notify token, or when no window marks the request `seen`
+    within 3 s (bunk's TUI, another machine), it prints `No bunk-gui
+    window here` and exits 2.
+  - The banner names the asking pane's agent (or process) and tab, and
+    lists each tab as `name — dir — command` (the command shell-quoted),
+    the first eight with the rest in its tooltip. One request shows at a
+    time; a new request from the same pane replaces the older one
+    (`replaced`), and one without an answer expires after 10 minutes. The
+    banner is window-wide, so it shows whichever tab is selected.
+  - Open starts each tab after the asking pane's tab, in order, without
+    selecting it: the user's shell in its directory, which types
+    `bunk-gui resume FILE` once its prompt is quiet (`typeWhenReady`), as
+    session restore does, so no shell text is built from the request.
+    `--name` becomes the tab's name. When the command ends, the tab stays
+    at its shell's prompt.
+  - `bunk-gui tab --wait [--timeout D]` waits for the tabs that the
+    pane's requests opened (`tabAsk.opened`, by token). A tab has
+    finished when its agent is done, failed or idle after working, or its
+    command or agent ended, for 3 s (`tabSettle`, so a pause between steps
+    does not count), or when it closed. The reply lists `NAME: STATE
+    (DIR)`; with `--timeout` the window answers with the states so far,
+    and the client exits 3. The waits are checked every 500 ms while any
+    runs. Long waits suit an agent's background command, or a loop of
+    `--wait --timeout 9m` under a command time limit.
+  - A closing window answers its requests and waits with `refused` ("the
+    window closed"). `TestGUIAgentTabs` opens a batch, checks the
+    banner, the tabs' order, names, directories and focus, waits for two
+    fake agents that report done, then denies one request and withdraws
+    another.
+
 ## Session restore
 
 - bunk-gui restores sessions (`restore.go`, `internal/restore`).

@@ -142,6 +142,31 @@ pane below the agent's pane, while the keyboard stays where it was.
   command (`Bash(bunk-gui run -- npm test)`); never allow `bunk-gui` as a
   whole, which would allow any command it wraps.
 
+### Agent tabs
+
+An agent can ask your window for tabs, such as one per app for a mass
+update, each running a command (often another agent) in its own folder:
+`bunk-gui tab --name NAME --dir DIR -- CMD`, or `bunk-gui tab -` with one
+JSON line per tab on standard input. These tabs run outside the agent's
+sandbox, so nothing opens until you agree.
+
+- A banner names the agent and its tab and lists each tab's name, folder
+  and command. Open starts them after the agent's tab, in the
+  background, and the keyboard stays where it was; Deny opens nothing.
+  There is no "always allow". A request you do not answer goes after 10
+  minutes.
+- Each tab starts your shell in its folder and runs the command there, as
+  session restore resumes a program. When the command ends, the tab stays
+  at the prompt.
+- You work through the tabs as usual: the rail shows each tab's state,
+  and Alt+A jumps to the next one that needs you.
+- `bunk-gui tab --wait` lets the agent wait until those tabs' agents are
+  done, failed or idle, or their commands have ended, and prints each
+  tab's state; `--timeout 9m` returns the states so far after nine
+  minutes.
+- Outside bunk-gui, and in bunk's terminal UI, it prints `No bunk-gui
+  window here` and exits 2.
+
 ### Session restore
 
 bunk-gui saves each window as it changes, in `~/.local/state/bunk-gui/windows`,

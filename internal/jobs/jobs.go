@@ -21,6 +21,9 @@
 // refuses to connect to a Unix socket but lets commands write to /tmp, so
 // Root is under /tmp rather than $XDG_RUNTIME_DIR. Root and everything in
 // it must be the user's own and private, and both sides check it.
+//
+// The same root holds tab requests, which "bunk-gui tab" files to ask its
+// window for tabs (tabs.go).
 package jobs
 
 import (
@@ -103,7 +106,8 @@ func Prepare(root string) error {
 // it away: its window closed or crashed before it removed it.
 const staleAfter = 24 * time.Hour
 
-// RemoveStale removes the job directories in root older than a day.
+// RemoveStale removes the job and request directories in root older than
+// a day.
 func RemoveStale(root string, now time.Time) {
 	entries, err := os.ReadDir(root)
 	if err != nil {
@@ -111,7 +115,7 @@ func RemoveStale(root string, now time.Time) {
 	}
 	for _, e := range entries {
 		name := strings.TrimPrefix(e.Name(), ".")
-		if !e.IsDir() || !IsJobName(name) {
+		if !e.IsDir() || !IsJobName(name) && !IsRequestName(name) {
 			continue
 		}
 		if fi, err := e.Info(); err == nil && now.Sub(fi.ModTime()) > staleAfter {

@@ -462,3 +462,35 @@ func TestRunOutsidePane(t *testing.T) {
 		t.Errorf("run of a missing command: %q, exit %d", errOut, code)
 	}
 }
+
+// TestRunTabOutsideWindow: bunk-gui tab outside a bunk-gui pane says so
+// and exits 2, and a wrong request exits 1 before it asks.
+func TestRunTabOutsideWindow(t *testing.T) {
+	t.Parallel()
+	bin := guiBinary(t)
+	run := func(token string, args ...string) (string, int) {
+		t.Helper()
+		cmd := exec.Command(bin, append([]string{"tab"}, args...)...)
+		cmd.Env = append(os.Environ(), session.EnvNotifySession+"="+token, "BUNK_GUI_JOBS_DIR="+filepath.Join(t.TempDir(), "jobs"))
+		out, err := cmd.CombinedOutput()
+		code := 0
+		if ee, ok := err.(*exec.ExitError); ok {
+			code = ee.ExitCode()
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		return string(out), code
+	}
+	if out, code := run("", "--", "true"); code != 2 || out != "No bunk-gui window here\n" {
+		t.Errorf("no token: exit %d, %q", code, out)
+	}
+	if out, code := run("x", "--dir", "/nonexistent", "--", "true"); code != 1 || !strings.Contains(out, "nonexistent") {
+		t.Errorf("a missing directory: exit %d, %q", code, out)
+	}
+	if out, code := run("x"); code != 1 || !strings.Contains(out, "give a command") {
+		t.Errorf("no command: exit %d, %q", code, out)
+	}
+	if out, code := run("x", "--wait", "--", "true"); code != 1 || !strings.Contains(out, "--wait takes no command") {
+		t.Errorf("--wait with a command: exit %d, %q", code, out)
+	}
+}

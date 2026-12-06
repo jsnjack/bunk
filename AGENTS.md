@@ -55,7 +55,7 @@ internal/session/    one terminal session for both front ends: PTY, emulator, sc
 internal/restore/    bunk-gui's saved windows: snapshots, slots, scrollback files, resume commands;
                      the list of documents the panels showed
 internal/jobs/       agents' long commands in bunk-gui's job panes: bunk-gui run, the job directory
-                     under /tmp, job-attach in the pane
+                     under /tmp, job-attach in the pane; agents' requests for tabs (bunk-gui tab)
 internal/badges/     pane badges for both front ends (Layout); badgetest holds the parity cases
 internal/theme/      colour themes for both front ends, [ui] overrides, badge and state colours
 internal/boxdraw/    cell masks for box drawing, blocks, braille and powerline that bunk-gui draws
@@ -228,6 +228,11 @@ bunk-gui ([docs/gui.md](docs/gui.md)):
   its pane, without the focus (`jobpane.go`, `internal/jobs`). The two
   sides meet through files in a private directory under /tmp, because
   Codex's sandbox refuses Unix sockets; without one CMD runs directly.
+- `bunk-gui tab` lets an agent ask for tabs that run commands in their own
+  directories (`agenttabs.go`, `internal/jobs/tabs.go`), through request
+  files beside the jobs. They run outside the agent's sandbox, so they
+  open only when the user chooses Open in a banner; there is no "always
+  allow". `--wait` returns once their agents have finished.
 
 Both front ends ([docs/badges-and-themes.md](docs/badges-and-themes.md)):
 - Add a badge in `internal/badges`, never in one front end, and add a case

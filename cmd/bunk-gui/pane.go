@@ -97,6 +97,9 @@ type Pane struct {
 	// job is set in a job pane (jobpane.go): it shows a command an agent
 	// runs with bunk-gui run.
 	job *jobPane
+	// agentTab: an agent's request opened the pane's tab with this pane
+	// (agenttabs.go); nil otherwise.
+	agentTab *agentTab
 
 	// Restore (restore.go): whether the user typed into the pane, and the
 	// newest output its saved scrollback holds (outLast then); histSaved
@@ -160,6 +163,7 @@ func (p *Pane) setStatus(st session.Status) {
 		return
 	}
 	p.st = st
+	p.app.noteAgentTab(p)
 	if p.statusOverride == nil {
 		p.app.hooksHint(st)
 		p.app.refreshChrome()

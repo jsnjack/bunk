@@ -535,6 +535,15 @@ func (a *App) doAction(action string, done func()) {
 		default:
 			a.reportError("%s: want accept or dismiss", action)
 		}
+	case "tabs-banner":
+		switch arg {
+		case "open":
+			a.acceptTabRequest()
+		case "deny":
+			a.denyTabRequest()
+		default:
+			a.reportError("%s: want open or deny", action)
+		}
 	case "restore":
 		if err := a.scriptRestore(arg); err != nil {
 			a.reportError("%s: %v", action, err)

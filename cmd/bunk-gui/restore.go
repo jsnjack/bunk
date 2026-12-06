@@ -452,6 +452,9 @@ func (a *App) typeWhenReady(p *Pane, text string) {
 			return true
 		}
 		a.restorer.typed = append(a.restorer.typed, typedReport{Pane: p.id, Text: text})
+		if p.agentTab != nil {
+			p.agentTab.typed = time.Now() // its command runs from now on
+		}
 		if err := p.s.WriteInput([]byte(text)); err != nil {
 			p.inputRefused(err)
 		}

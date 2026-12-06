@@ -45,8 +45,10 @@ func (a *App) watchJobs() {
 	}
 	a.jobsRoot, a.jobsMonitor = root, mon
 	gio.BaseFileMonitor(mon).ConnectChanged(func(file, other gio.Filer, ev gio.FileMonitorEvent) {
-		// bunk-gui run renames a complete job directory into place.
+		// bunk-gui run and bunk-gui tab rename a complete directory into
+		// place; bunk-gui tab removes its request once it has its reply.
 		var name string
+		gone := false
 		switch ev {
 		case gio.FileMonitorEventRenamed:
 			if other != nil {
@@ -56,9 +58,18 @@ func (a *App) watchJobs() {
 			if file != nil {
 				name = file.Basename()
 			}
+		case gio.FileMonitorEventDeleted, gio.FileMonitorEventMovedOut:
+			if file != nil {
+				name, gone = file.Basename(), true
+			}
 		}
-		if jobs.IsJobName(name) {
+		switch {
+		case jobs.IsJobName(name) && !gone:
 			a.openJob(filepath.Join(root, name))
+		case jobs.IsRequestName(name) && gone:
+			a.tabRequestGone(filepath.Join(root, name))
+		case jobs.IsRequestName(name):
+			a.takeTabRequest(filepath.Join(root, name))
 		}
 	})
 }

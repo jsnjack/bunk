@@ -344,6 +344,7 @@ func (a *App) removePane(p *Pane) {
 	if p.job != nil {
 		jobs.Remove(a.jobsRoot, p.job.dir) // the command goes on without its pane
 	}
+	a.tabAskPaneGone(p)
 	p.s.Close()
 }
 

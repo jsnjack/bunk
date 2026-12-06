@@ -1,8 +1,9 @@
 package main
 
 // Banners above the panes: a line of text with two buttons that asks
-// without blocking the terminal. The restore offer (restore.go) and the
-// agent hooks offer (prefs_hooks.go) use them, stacked in that order.
+// without blocking the terminal. The restore offer (restore.go), the agent
+// hooks offer (prefs_hooks.go) and agents' requests for tabs
+// (agenttabs.go) use them, stacked in that order.
 
 import (
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
@@ -58,7 +59,9 @@ func (a *App) buildContent(stack gtk.Widgetter) *gtk.Box {
 	a.restorer.banner = newBanner("Dismiss", "Restore", a.dismissRestore, a.acceptRestore)
 	a.hookOffer.banner = newBanner("Not now", "Update", a.declineHooks, a.acceptHooks)
 	box.Append(a.restorer.banner.rev)
+	a.tabAsk.banner = newBanner("Deny", "Open", a.denyTabRequest, a.acceptTabRequest)
 	box.Append(a.hookOffer.banner.rev)
+	box.Append(a.tabAsk.banner.rev)
 	box.Append(stack)
 	return box
 }

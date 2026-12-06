@@ -1,6 +1,6 @@
 ---
 name: bunk-present
-description: Show the user a document you wrote - a plan, spec, design, report, comparison, diagram or explanation, best as an interactive HTML page - in a panel beside the terminal, where they read it, click through it, ask about passages, review it and reply, and see your edits live. Use it whenever you write such a document for the user to read while you run inside bunk; bunk-gui says so at session start, and bunk sets BUNK_NOTIFY_SESSION. It also covers running long commands (tests, builds, dev servers) in a bunk-gui pane the user can watch.
+description: Show the user a document you wrote - a plan, spec, design, report, comparison, diagram or explanation, best as an interactive HTML page - in a panel beside the terminal, where they read it, click through it, ask about passages, review it and reply, and see your edits live. Use it whenever you write such a document for the user to read while you run inside bunk; bunk-gui says so at session start, and bunk sets BUNK_NOTIFY_SESSION. It also covers running long commands (tests, builds, dev servers) in a bunk-gui pane the user can watch, and opening tabs for other agents the user can talk to.
 ---
 
 # Presenting documents in bunk
@@ -150,3 +150,28 @@ directly.
 Permission rules see `bunk-gui run` as the command. If the user would
 rather approve the command alone, or asks you to stop wrapping commands,
 run them directly.
+
+## Tabs for other agents
+
+When the user asks you to fan work out to agents they can talk to, such
+as one per repository, ask bunk-gui for tabs instead of starting
+subagents:
+
+    bunk-gui tab - <<'EOF'
+    {"name":"e","dir":"~/src/e","argv":["claude","/y-upgrade-app"]}
+    {"name":"wfx","dir":"~/src/wfx","argv":["claude","/y-upgrade-app"]}
+    EOF
+
+or `bunk-gui tab --name NAME --dir DIR -- CMD` for one. The tabs run
+outside your sandbox, so the user approves them in a banner first; the
+command prints `Opened N tabs`, `The user declined` or
+`No bunk-gui window here` (outside bunk-gui: use subagents) and exits 0,
+1 or 2. At most 32 tabs at once; arguments are passed as they are, with
+no shell, and may not contain newlines.
+
+`bunk-gui tab --wait` returns when the agents in the tabs you opened are
+done, failed or idle, or have exited, and prints one `NAME: STATE (DIR)`
+line per tab. It may wait for a long time: run it in the background, or
+loop on `bunk-gui tab --wait --timeout 9m`, which exits 3 and prints the
+states so far when the time passes. Have each tab's agent write its
+results to a file you then read, as its tab's output does not reach you.

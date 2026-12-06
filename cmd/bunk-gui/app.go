@@ -156,6 +156,7 @@ type App struct {
 	focusIn             *Pane      // the pane last told it has the focus (focusreport.go)
 	restorer            restorer   // session restore (restore.go)
 	hookOffer           hookOffer  // the banner offering agent hooks (prefs_hooks.go)
+	tabAsk              tabAsk     // agents' requests for tabs (agenttabs.go)
 	configErr           error
 	fatalErr            error // why the application quit early (fatal)
 }
@@ -457,6 +458,7 @@ func (a *App) finish(reason string) {
 	}
 	a.waitPNG()
 	a.finishRestore(reason)
+	a.closeTabAsk()
 	if a.reportOn() {
 		a.writeReport(reason)
 	}
