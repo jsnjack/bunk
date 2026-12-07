@@ -232,6 +232,8 @@ func (a *App) runAction(name string, termKey bool) bool {
 		return global(func() { a.pickPreview(t) })
 	case "toggle_jobs":
 		return global(func() { a.toggleJobs(t) })
+	case "close_finished_jobs":
+		return global(func() { a.closeFinishedJobs(t) })
 	case "new_window":
 		return global(a.openWindow)
 	case "next_tab":

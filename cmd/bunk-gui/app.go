@@ -83,10 +83,11 @@ type App struct {
 	notify     *notify.Server // agent hook reports; nil when the socket failed
 	cfgMonitor gio.FileMonitorrer
 	// Job panes (jobpane.go): the job root, its monitor ("" and nil when
-	// it is not usable), and the jobs a pane was opened for.
+	// it is not usable), the jobs a pane was opened for, and how many.
 	jobsRoot     string
 	jobsMonitor  gio.FileMonitorrer
 	jobsOpened   map[string]bool
+	jobSeq       int
 	fileSettings Settings // as the config file last read had them
 	toastLog     []string
 	toastButton  string        // the button label of the last toast, "" without one

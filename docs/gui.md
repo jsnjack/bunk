@@ -547,9 +547,21 @@ panel gives the panes their width back.
     session travel back the same way, so CMD gets its answers.
   - The first job opens below its agent's pane with a third of its
     height, and later ones beside the last job pane, without moving the
-    keyboard focus (`insertPane` with `focus` false). While the tab is
-    zoomed, or its job panes are hidden, a new job pane stays out of
-    sight.
+    keyboard focus (`insertPane` with `focus` false). The job panes of
+    the row then share its width equally, and again when one closes
+    (`balanceJobs`). GTK scales a laid-out split's position with its
+    width, so each laid-out split gets its share of the width it has now;
+    a new split gets its share of the width it will have, and its ratio
+    again once laid out (`newPaned`). While the tab is zoomed, or its job
+    panes are hidden, a new job pane stays out of sight.
+  - A new job takes the place of a finished job pane of the same agent
+    (`reusedJobPane`, `replaceJob`), so reruns do not pile up: the pane
+    whose job ran the same argv in the same directory, whatever its
+    title; else, once the agent has three job panes (`maxJobPanes`), the
+    oldest whose job succeeded, then the oldest whose job failed. A
+    running job, the tab's focused pane and its zoomed pane keep their
+    place; with none to take, the job gets a pane of its own. The new
+    pane goes into the old one's node, so the layout stays.
   - The badge is the command mark's: `● TITLE running`, then
     `✓ TITLE done` or `✕ TITLE failed`. When job-attach exits, the pane
     stays with its output, a dim last line (`✓ done in 2m 14s`, `✕ exit
@@ -561,10 +573,15 @@ panel gives the panes their width back.
     together: each part of the tree that holds only job panes hides, with
     its divider. A focused job pane gives the focus to its agent's pane.
     Zoom and hidden job panes share `Tab.syncVisible`.
+  - `close_finished_jobs` (no default key; "Close finished job panes" in
+    the main menu and the pane's menu while the tab has one) closes the
+    tab's job panes whose jobs have ended, except a pane alone in its tab.
   - Job panes are not restored, and RemoveStale drops job directories a
     day old when a window starts. `TestGUIJobPanes` runs two jobs from a
     shell, answers one in its pane, and checks the layout, the focus, the
-    badges, hiding and a zoom.
+    badges, hiding and a zoom. `TestGUIJobPaneReuse` checks which pane a
+    new job takes, the equal widths, and Close finished job panes;
+    `TestReusedJobPane` the choice of pane case by case.
 
 ## Agent tabs
 

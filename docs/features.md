@@ -131,12 +131,19 @@ pane below the agent's pane, while the keyboard stays where it was.
 - The agent still gets the output, as plain text, and CMD's exit status.
 - Its badge shows the job's title (`--title`, else the command) and
   `running`, then `done` or `failed`. The pane stays, with a last line
-  such as `✓ done in 2m 14s`, until you close it; closing it while CMD
-  runs does not stop CMD.
-- More jobs open side by side below the agent. "Hide job panes" in the
-  main menu or the pane's menu (the `toggle_jobs` action, no default key)
-  hides them all and shows them again; F12 on the agent's pane zooms it
-  as before, and a job that starts meanwhile stays out of sight.
+  such as `✓ done in 2m 14s`, until you close it or a later job takes
+  its place; closing it while CMD runs does not stop CMD.
+- More jobs open side by side below the agent, with equal widths. A
+  rerun of the same command takes the finished pane of its last run.
+  Once an agent has three job panes, a new job takes the pane of the
+  oldest job that succeeded, else of the oldest that failed; running
+  jobs and the pane you are in keep theirs.
+- "Hide job panes" in the main menu or the pane's menu (the
+  `toggle_jobs` action, no default key) hides them all and shows them
+  again; F12 on the agent's pane zooms it as before, and a job that
+  starts meanwhile stays out of sight. "Close finished job panes" (the
+  `close_finished_jobs` action, no default key) closes every job pane
+  whose job has ended.
 - Outside bunk-gui, or where an agent's sandbox closes /tmp, bunk-gui run
   runs CMD directly. In an agent's allow rules, name the wrapper with the
   command (`Bash(bunk-gui run -- npm test)`); never allow `bunk-gui` as a

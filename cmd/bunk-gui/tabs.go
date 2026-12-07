@@ -526,6 +526,10 @@ func (a *App) closePane(p *Pane) {
 	if !t.hasJobs() {
 		t.jobsHidden = false
 	}
+	if p.job != nil && jobsOnly(sib) {
+		row := jobRow(sib) // the job panes left beside it share its width
+		balanceJobs(row, gtk.BaseWidget(row.widget()).Width())
+	}
 	t.syncVisible()
 	if !t.shown(t.focus) {
 		if f := t.firstShown(); f != nil {

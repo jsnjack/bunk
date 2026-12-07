@@ -1099,6 +1099,9 @@ func (a *App) menuGroups() [][]menuItem {
 	if t := a.active; t != nil && t.hasJobs() {
 		panes = append(panes, menuItem{label: jobsLabel(t), action: "toggle_jobs", run: func() { a.toggleJobs(t) }})
 	}
+	if t := a.active; t != nil && len(t.finishedJobs()) > 0 {
+		panes = append(panes, menuItem{label: "Close finished job panes", action: "close_finished_jobs", run: func() { a.closeFinishedJobs(t) }})
+	}
 	panes = append(panes,
 		menuItem{label: "Send all keys to terminal", action: "passthrough", check: true},
 		menuItem{label: "Find", action: "search", run: a.openFind})

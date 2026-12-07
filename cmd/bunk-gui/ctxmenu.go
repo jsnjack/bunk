@@ -176,6 +176,9 @@ func (a *App) openPaneMenu(p *Pane, x, y float64) {
 	if t.hasJobs() {
 		paneItems = append(paneItems, ctxItem{label: jobsLabel(t), action: "toggle_jobs", run: func() { a.toggleJobs(t) }})
 	}
+	if len(t.finishedJobs()) > 0 {
+		paneItems = append(paneItems, ctxItem{label: "Close finished job panes", action: "close_finished_jobs", run: func() { a.closeFinishedJobs(t) }})
+	}
 	paneItems = append(paneItems, ctxItem{label: "Send all keys to terminal", action: "passthrough", check: true, checked: p.passthrough,
 		run: func() { a.setPassthrough(p, !p.passthrough) }})
 	items = append(items,
