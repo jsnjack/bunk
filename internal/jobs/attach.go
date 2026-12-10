@@ -51,7 +51,7 @@ func Attach(root, dir string, tty *os.File) int {
 		_, _ = fmt.Fprintf(tty, "%s\x1b[2m✕ the job ended without an exit status\x1b[0m", end)
 		return 1
 	}
-	took := formatTook(time.Since(j.Started))
+	took := FormatTook(time.Since(j.Started))
 	if code == 0 {
 		_, _ = fmt.Fprintf(tty, "%s\x1b[2m✓ done in %s\x1b[0m", end, took)
 	} else {
@@ -160,8 +160,8 @@ func readExit(dir string) (int, bool) {
 	return code, err == nil
 }
 
-// formatTook writes a job's duration for its last line: 14s, 2m 14s, 1h 3m.
-func formatTook(d time.Duration) string {
+// FormatTook writes a job's duration for its last line: 14s, 2m 14s, 1h 3m.
+func FormatTook(d time.Duration) string {
 	d = d.Round(time.Second)
 	switch {
 	case d < time.Minute:

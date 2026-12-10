@@ -337,8 +337,8 @@ func TestExitStatus(t *testing.T) {
 	if got := exitStatus(cmd.ProcessState); got != 143 {
 		t.Errorf("exitStatus = %d, want 143", got)
 	}
-	if got := formatTook(134 * time.Second); got != "2m 14s" {
-		t.Errorf("formatTook = %q", got)
+	if got := FormatTook(134 * time.Second); got != "2m 14s" {
+		t.Errorf("FormatTook = %q", got)
 	}
 }
 
