@@ -3,8 +3,37 @@ package session
 import (
 	"fmt"
 	"os"
+	"strings"
 	"syscall"
+	"unsafe"
 )
+
+// ttySession says which session's controlling terminal the PTY with
+// master m is: "belongs to no session", or "belongs to session SID (COMM)".
+// It asks the master, because on the terminal side TIOCGSID answers only
+// for the caller's own controlling terminal. "" means it could not tell.
+func ttySession(m *os.File) string {
+	rc, err := m.SyscallConn()
+	if err != nil {
+		return ""
+	}
+	var sid int32
+	var errno syscall.Errno
+	if err := rc.Control(func(fd uintptr) {
+		_, _, errno = syscall.Syscall(syscall.SYS_IOCTL, fd, syscall.TIOCGSID, uintptr(unsafe.Pointer(&sid)))
+	}); err != nil {
+		return ""
+	}
+	switch errno {
+	case 0:
+	case syscall.ENOTTY:
+		return "belongs to no session"
+	default:
+		return ""
+	}
+	comm, _ := os.ReadFile(fmt.Sprintf("/proc/%d/comm", sid))
+	return fmt.Sprintf("belongs to session %d (%s)", sid, strings.TrimSpace(string(comm)))
+}
 
 // Pollable returns the PTY master f as a file served by the runtime's
 // poller (epoll), so Close interrupts a Read pending in ReadLoop.

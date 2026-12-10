@@ -133,7 +133,7 @@ func serve(dir string, o Options) int {
 	cmd := exec.Command(o.Path, o.Argv[1:]...)
 	cmd.Args[0] = o.Argv[0]
 	cmd.Env = o.Env
-	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: startCols, Rows: startRows})
+	ptmx, err := session.StartPTY(cmd, &pty.Winsize{Cols: startCols, Rows: startRows})
 	if err != nil {
 		return fail(err)
 	}

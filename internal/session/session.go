@@ -20,8 +20,6 @@ import (
 	"syscall"
 	"time"
 	"unicode/utf8"
-
-	"github.com/creack/pty"
 )
 
 // DefaultScrollbackLines is the default maximum number of scrollback lines
@@ -339,9 +337,9 @@ func Start(o Options) (*Session, error) {
 	if o.CellPixels[0] > 0 && o.CellPixels[1] > 0 {
 		cellWidth, cellHeight = o.CellPixels[0], o.CellPixels[1]
 	}
-	ptmx, err := pty.StartWithSize(cmd, Winsize(o.Cols, o.Rows, cellWidth, cellHeight))
+	ptmx, err := StartPTY(cmd, Winsize(o.Cols, o.Rows, cellWidth, cellHeight))
 	if err != nil {
-		return nil, fmt.Errorf("pty.StartWithSize: %w", err)
+		return nil, fmt.Errorf("start on a PTY: %w", err)
 	}
 	// A pollable master lets Close end ReadLoop (ptyfd_linux.go).
 	if p, err := Pollable(ptmx); err != nil {

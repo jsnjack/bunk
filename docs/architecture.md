@@ -96,8 +96,10 @@ internal/session/   One terminal session, shared by front ends
                     reports (Notify), OSC 9;4 progress (Status.Progress)
   winsize.go        PTY window size in cells and virtual pixels
   timing.go         Timing: per-session timer intervals (Options.Timing)
-  ptyfd.go          Setsize: window-size ioctl that holds the PTY descriptor
-  ptyfd_linux.go    Pollable PTY master, so Close ends ReadLoop
+  ptyfd.go          StartPTY: the child on a new PTY, its session's controlling terminal; an
+                    EPERM start says whose session the terminal is (ttySession). Setsize:
+                    window-size ioctl that holds the PTY descriptor
+  ptyfd_linux.go    Pollable PTY master, so Close ends ReadLoop; ttySession
   writer.go         PTY writer: one queue for query replies and input,
                     written by one goroutine; caps, drops and refusals
 
