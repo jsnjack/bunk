@@ -450,7 +450,8 @@ func threePanes(t *testing.T, keys map[string]string) (*App, [3]*Pane, [3]string
 // TestAgentAcknowledge: focusing a pane (Alt+arrow, a click, the jump key)
 // acknowledges done, and typing into it a reported needs-you too, as in
 // bunk-gui: the agent still waits while the user only looks, or moves
-// through the prompt's choices. Working and failed reports stay.
+// through the prompt's choices. Working and failed reports stay, except
+// that Esc or Ctrl+C end a working one.
 func TestAgentAcknowledge(t *testing.T) {
 	t.Run("navigate", func(t *testing.T) {
 		app, p, _ := threePanes(t, nil)
@@ -506,6 +507,20 @@ func TestAgentAcknowledge(t *testing.T) {
 		}
 		if st := p[1].Status(); st.State != session.AgentFailed || st.Notice != "API Error" {
 			t.Fatalf("focus dropped a failed report: %+v", st)
+		}
+	})
+	t.Run("Esc and Ctrl+C end a working report", func(t *testing.T) {
+		// Claude Code runs no hook when the user interrupts it.
+		app, p, _ := threePanes(t, nil)
+		p[0].Notify(session.EventWorking, "")
+		app.handleKey(keyEv(tcell.KeyEscape, 0))
+		if st := p[0].Status(); st.State == session.AgentWorking || st.Reported {
+			t.Fatalf("a after Esc: %+v", st)
+		}
+		p[0].Notify(session.EventWorking, "")
+		app.handleKey(keyEv(tcell.KeyCtrlC, tcell.ModCtrl))
+		if st := p[0].Status(); st.State == session.AgentWorking || st.Reported {
+			t.Fatalf("a after Ctrl+C: %+v", st)
 		}
 	})
 	t.Run("removed pane's neighbour", func(t *testing.T) {

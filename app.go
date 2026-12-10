@@ -853,22 +853,20 @@ func (app *App) focusIn(p *Pane) {
 	}
 }
 
-// acknowledge records how the user met p when its agent needs the user or
-// is done, and reports whether it did. Other states stay, so an agent's
-// working or failed report survives a focus change; a needs-you the agent
-// reported stays until an answer or a cancel (session.AcknowledgeAs). It
-// takes the session lock; callers must not hold it.
+// acknowledge records how the user met p when that ends what its agent
+// shows (session.Status.Acknowledges): a needs-you or a done, or a working
+// report that Esc or Ctrl+C interrupts. It reports whether it did. Other
+// states stay, so an agent's working or failed report survives a focus
+// change; a needs-you the agent reported stays until an answer or a cancel
+// (session.AcknowledgeAs). It takes the session lock; callers must not
+// hold it.
 func acknowledge(p *Pane, how session.Ack) bool {
-	if p == nil {
+	if p == nil || !p.Status().Acknowledges(how) {
 		return false
 	}
-	switch p.Status().State {
-	case session.AgentNeedsYou, session.AgentDone:
-		p.AcknowledgeAs(how)
-		L.Debug("acknowledge: agent request seen", "pane", p.ID, "how", how)
-		return true
-	}
-	return false
+	p.AcknowledgeAs(how)
+	L.Debug("acknowledge: agent request seen", "pane", p.ID, "how", how)
+	return true
 }
 
 // noAgentNeedsYou is the flash message of next_needs_you without a target.

@@ -105,7 +105,8 @@ the same colour, over the focused pane's colour.
   acknowledges the state (`Session.AcknowledgeAs`). It clears done and an
   inferred needs-you. A reported needs-you stays while the agent waits:
   focus and keys such as arrows and letters leave it, Enter answers it,
-  and Esc or Ctrl+C cancel it.
+  and Esc or Ctrl+C cancel it. Esc or Ctrl+C also end a reported
+  working: Claude Code runs no hook when the user interrupts it.
 - A needs-you from the PreToolUse of a question tool (AskUserQuestion,
   ExitPlanMode) is held (`"held": true` on the wire): the CLI sets it from
   the hook's input. It survives Enter, which may only move on to the next

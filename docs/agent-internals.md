@@ -45,6 +45,12 @@ the code.
     blocked one only when its program reports again or stops, so an answer
     the program has not yet taken keeps it. A command whose program
     reports does not notify again as a long command.
+  - Esc or Ctrl+C (`AckCancel`) also end a working report
+    (`Status.Acknowledges`, which both front ends ask before
+    `AcknowledgeAs`): Claude Code runs no hook when the user interrupts
+    it, so without this the pane showed working until the next prompt.
+    Focus and other keys leave a working report, and inference takes
+    over once it ends: idle, since a hooked agent's quiet is not done.
   - A reported needs-you means the agent still waits, so looking at the
     pane leaves it: focus, Alt+A, a notification click and keys that answer
     nothing (`AckSeen`) keep it, Enter (`AckAnswer`) and Esc or Ctrl+C

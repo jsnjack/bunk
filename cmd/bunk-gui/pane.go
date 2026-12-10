@@ -179,19 +179,19 @@ func (p *Pane) status() session.Status {
 	return p.st
 }
 
-// acknowledge clears a needs-you request: the user focused or typed into
-// the pane.
-// acknowledge records how the user met p (session.AcknowledgeAs).
+// acknowledge records how the user met p, focusing or typing into it, when
+// that ends what its agent shows (session.Status.Acknowledges).
 func (p *Pane) acknowledge(how session.Ack) {
 	// An override stands for a report: any meeting clears its done, an
-	// answer or a cancel its needs-you.
-	if o := p.statusOverride; o != nil && (how != session.AckSeen && o.State == session.AgentNeedsYou || o.State == session.AgentDone) {
+	// answer or a cancel its needs-you, a cancel its working.
+	if o := p.statusOverride; o != nil && (how != session.AckSeen && o.State == session.AgentNeedsYou ||
+		o.State == session.AgentDone || how == session.AckCancel && o.State == session.AgentWorking) {
 		o.State, o.Notice = session.AgentIdle, ""
 		p.queueRender()
 		p.app.refreshChrome()
 		p.syncBadges()
 	}
-	if (p.st.State != session.AgentNeedsYou && p.st.State != session.AgentDone) || p.s == nil {
+	if !p.st.Acknowledges(how) || p.s == nil {
 		return
 	}
 	p.s.AcknowledgeAs(how)

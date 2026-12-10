@@ -188,6 +188,22 @@ func KeyAck(ev input.Event) Ack {
 	return AckAnswer
 }
 
+// Acknowledges reports whether the user meeting a session in this state as
+// how ends what it shows, so a front end calls AcknowledgeAs: a needs-you
+// or a done goes, and a working report goes on Esc or Ctrl+C, which
+// interrupt an agent that may report nothing more (Claude Code runs no
+// hook when the user interrupts it). Other states stay, so a working or
+// failed report survives a focus change or typing.
+func (st Status) Acknowledges(how Ack) bool {
+	switch st.State {
+	case AgentNeedsYou, AgentDone:
+		return true
+	case AgentWorking:
+		return how == AckCancel && st.Reported
+	}
+	return false
+}
+
 // Acknowledge records that the user answered the session's agent:
 // AcknowledgeAs(AckAnswer). Tests and callers without a key use it.
 func (s *Session) Acknowledge() { s.AcknowledgeAs(AckAnswer) }

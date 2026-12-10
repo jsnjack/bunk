@@ -511,6 +511,30 @@ func TestNotifyAgentSession(t *testing.T) {
 	}
 }
 
+// TestStatusAcknowledges: a needs-you or a done ends at any meeting, a
+// working report only on Esc or Ctrl+C (Claude Code runs no hook when the
+// user interrupts it), an inferred working and a failed never.
+func TestStatusAcknowledges(t *testing.T) {
+	for _, tc := range []struct {
+		st   Status
+		how  Ack
+		want bool
+	}{
+		{Status{State: AgentNeedsYou, Reported: true}, AckSeen, true},
+		{Status{State: AgentDone}, AckSeen, true},
+		{Status{State: AgentWorking, Reported: true}, AckCancel, true},
+		{Status{State: AgentWorking, Reported: true}, AckAnswer, false},
+		{Status{State: AgentWorking, Reported: true}, AckSeen, false},
+		{Status{State: AgentWorking}, AckCancel, false},
+		{Status{State: AgentFailed, Reported: true}, AckCancel, false},
+		{Status{State: AgentIdle}, AckCancel, false},
+	} {
+		if got := tc.st.Acknowledges(tc.how); got != tc.want {
+			t.Errorf("%v reported=%v, ack %d: %v, want %v", tc.st.State, tc.st.Reported, tc.how, got, tc.want)
+		}
+	}
+}
+
 // TestAcknowledgeKeepsReportedNeedsYou: looking at a session, or keys that
 // move through a prompt's choices, leave a needs-you its agent reported;
 // other keys answer it, unless the agent reports the end itself (Held, a question), and Esc
@@ -530,6 +554,7 @@ func TestAcknowledgeKeepsReportedNeedsYou(t *testing.T) {
 		{"answered question", Report{Event: EventNeedsYou, Held: true}, AckAnswer, AgentNeedsYou},
 		{"cancelled question", Report{Event: EventNeedsYou, Held: true}, AckCancel, AgentNone},
 		{"seen done", Report{Event: EventDone}, AckSeen, AgentNone},
+		{"cancelled working", Report{Event: EventWorking}, AckCancel, AgentNone},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newTestSession(20, 2)

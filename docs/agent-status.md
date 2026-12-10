@@ -51,7 +51,9 @@ such as arrows leave it, Enter answers it, and Esc or Ctrl+C cancel it. A
 question from Claude Code (AskUserQuestion, a plan to approve) stays through
 Enter too, because it can hold several questions, and ends when the agent
 reports that you answered. A needs-you inferred from a bell or an OSC
-notification clears on focus or typing.
+notification clears on focus or typing. Esc or Ctrl+C also end a working
+state the agent reported, because Claude Code reports nothing when you
+interrupt it; the pane then goes idle.
 
 ## Tabs and the rail
 

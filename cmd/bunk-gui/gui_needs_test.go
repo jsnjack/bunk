@@ -49,3 +49,33 @@ while read -r line; do :; done
 		}
 	}
 }
+
+// TestGUIInterruptEndsWorking: Esc interrupts an agent that reported
+// working, and Claude Code runs no hook then, so the key itself ends the
+// report: the tab goes idle instead of staying working.
+func TestGUIInterruptEndsWorking(t *testing.T) {
+	t.Parallel()
+	bin := t.TempDir()
+	claude := `#!/bin/sh
+echo fake claude
+bunk-gui notify working
+printf 'Interrupted · What should Claude do instead?\n> '
+while read -r line; do :; done
+`
+	must(t, os.WriteFile(filepath.Join(bin, "claude"), []byte(claude), 0o755))
+	runGUI(t, scenario{
+		env:  []string{agentPath(t, bin)},
+		args: []string{"--size", "100x30"},
+		script: []string{
+			"wait focused.line=$",
+			"type claude\\r",
+			"wait tab.1.state=working pane.0.status.reported=true pane.0.screen~Interrupted",
+			// Focus and typing keep a working report; Esc ends it.
+			"type x",
+			"wait input pane.0.status.reported=true",
+			"kbd Escape",
+			"wait pane.0.status.reported=false tab.1.state=idle",
+			"quit",
+		},
+	})
+}
