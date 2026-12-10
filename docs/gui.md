@@ -547,7 +547,12 @@ panel gives the panes their width back.
     session travel back the same way, so CMD gets its answers.
   - The first job opens below its agent's pane with a third of its
     height, and later ones beside the last job pane, without moving the
-    keyboard focus (`insertPane` with `focus` false). The job panes of
+    keyboard focus (`insertPane` with `focus` false). Moving panes
+    between GtkPaneds drops the window's focus, and `dropFocus` gives it
+    back: to the tab's focused pane in the tab shown, else to the widget
+    that had it. An agent in a tab the user is not looking at opens,
+    reuses and closes job panes without taking the focus from the pane
+    the user types in (`TestGUIJobKeepsFocus`). The job panes of
     the row then share its width equally, and again when one closes or
     shows (`balanceJobs`, `Tab.syncJobs`); a pane that waits to show
     takes no share (`jobColumns`). GTK scales a laid-out split's position

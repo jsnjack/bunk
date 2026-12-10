@@ -355,7 +355,7 @@ func (a *App) closeJob(p *Pane) {
 	outside := keep != nil && !gtk.BaseWidget(keep).IsAncestor(t.holder)
 	a.closePane(p)
 	if outside {
-		gtk.BaseWidget(keep).GrabFocus()
+		gtk.BaseWidget(keep).GrabFocus() // in the tab shown, closePane focuses a pane
 	}
 }
 
@@ -534,14 +534,12 @@ func (a *App) replaceJob(old, owner *Pane, args []string) *Pane {
 	if np == nil {
 		return nil
 	}
-	a.win.SetFocus(nil) // see closePane
+	restore := a.dropFocus(t, true)
 	t.replace(n, np.frame)
 	n.pane = np
 	a.removePane(old)
 	t.syncVisible()
-	if t.focus != nil && a.active == t {
-		t.focus.widget.GrabFocus()
-	}
+	restore()
 	t.restyle()
 	a.refreshChrome()
 	return np

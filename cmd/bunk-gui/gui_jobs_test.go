@@ -205,6 +205,40 @@ func TestGUIJobTidy(t *testing.T) {
 	}
 }
 
+// TestGUIJobKeepsFocus: an agent in a tab the user is not looking at
+// opens a job pane, reruns its command in it and exits; the keyboard focus
+// stays in the pane the user types into in the other tab.
+func TestGUIJobKeepsFocus(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join(t.TempDir(), "bunk-gui", "jobs")
+	run := `"$BUNK_GUI_BIN" run --title `
+	g := runGUI(t, scenario{
+		cost: 2,
+		args: []string{"--size", "100x30", "--job-delays", "0,0,0", "--tab", ""}, // shown at once, kept
+		env:  []string{"BUNK_GUI_JOBS_DIR=" + root, "BUNK_GUI_BIN=" + guiBinary(t)},
+		script: []string{
+			"wait tabs.#=2 selected_tab=1 focused.line=$",
+			"type sleep 1; " + run + `one -- sh -c 'echo one'; sleep 1; ` + run + `again -- sh -c 'echo one'; sleep 1; exit\r`,
+			"select-tab 2",
+			`wait selected_tab=2 focused_pane=1 focused.line=$ keyboard_focus="pane 1"`,
+			"wait tab.1.panes.#=2 pane.2.job.state=done",
+			"snap opened",
+			"wait pane.3.job.state=done pane.3.job.title=again",
+			"snap reused",
+			"wait tab.1.panes.#=1",
+			"snap closed",
+			"type echo typed\r",
+			"wait pane.1.screen~typed",
+			"quit",
+		},
+	})
+	for _, name := range []string{"opened", "reused", "closed"} {
+		if s := g.snap(name); s.KeyboardFocus != "pane 1" || s.SelectedTab != 2 {
+			t.Errorf("%s: keyboard focus %q in tab %d, want pane 1 in tab 2", name, s.KeyboardFocus, s.SelectedTab)
+		}
+	}
+}
+
 // TestGUIJobBadges: with jobs = "badges", a job is a badge on its agent's
 // pane; a click on it peeks at the job's last lines, and Show pane opens
 // the job pane. A job that waits for input shows its pane by itself. A

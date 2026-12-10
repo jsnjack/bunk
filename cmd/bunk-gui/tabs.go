@@ -424,7 +424,7 @@ func (a *App) insertPane(p *Pane, args []string, vertical bool, share float64, f
 	if vertical {
 		orient, size = gtk.OrientationVertical, h
 	}
-	a.win.SetFocus(nil) // see closePane
+	restore := a.dropFocus(t, !focus)
 	paned := a.newPaned(orient, n)
 	t.replace(n, paned)
 	paned.SetStartChild(p.frame)
@@ -440,9 +440,7 @@ func (a *App) insertPane(p *Pane, args []string, vertical bool, share float64, f
 	if focus {
 		t.focus = np
 	}
-	if t.focus != nil && a.active == t {
-		t.focus.widget.GrabFocus()
-	}
+	restore()
 	t.syncVisible()
 	t.restyle()
 	a.refreshChrome()
@@ -518,9 +516,7 @@ func (a *App) closePane(p *Pane) {
 			t.focus = f.job.owner
 		}
 	}
-	// Drop the keyboard focus while widgets move between GtkPaneds, which
-	// otherwise keep dangling focus children.
-	a.win.SetFocus(nil)
+	restore := a.dropFocus(t, false)
 	par.paned.SetStartChild(nil)
 	par.paned.SetEndChild(nil)
 	t.replace(par, sib.widget())
@@ -546,11 +542,30 @@ func (a *App) closePane(p *Pane) {
 			t.focus = f
 		}
 	}
-	if a.active == t {
-		t.focus.widget.GrabFocus() // re-parenting dropped the focus
-	}
+	restore()
 	t.restyle()
 	a.refreshChrome()
+}
+
+// dropFocus takes the keyboard focus off the window while t's widgets move
+// between GtkPaneds, which otherwise keep dangling focus children, and
+// returns the function that gives it back once they have moved. The focus
+// goes back to t's focused pane when t is the tab shown. It goes back to
+// the widget that had it when that widget is outside t's panes and t is
+// not shown, or with stay: typing in another tab or in the document panel
+// goes on while an agent's job pane opens or closes.
+func (a *App) dropFocus(t *Tab, stay bool) (restore func()) {
+	keep := a.win.Focus()
+	outside := keep != nil && !gtk.BaseWidget(keep).IsAncestor(t.holder)
+	a.win.SetFocus(nil)
+	return func() {
+		switch {
+		case outside && (stay || a.active != t):
+			gtk.BaseWidget(keep).GrabFocus()
+		case a.active == t && t.focus != nil:
+			t.focus.widget.GrabFocus()
+		}
+	}
 }
 
 func (t *Tab) firstPane(n *node) *Pane {
