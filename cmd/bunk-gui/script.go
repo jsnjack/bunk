@@ -72,6 +72,7 @@ import (
 //
 //	new-tab [CMD] | close-tab | next-tab | prev-tab | select-tab N (1-based)
 //	split [container] | close-pane | zoom | toggle-jobs | focus left|right|up|down
+//	click-job-badge [N] | peek-button LABEL   (job badges and their peek, jobpeek.go)
 //	fake-container TYPE ID           pretend the focused pane runs in a container
 //	layout bar|rail | rail open|closed | font +|-|0 | menu open|close | menu-item LABEL | menu-check
 //	switcher [filter TEXT|enter|close] | jump
@@ -212,6 +213,7 @@ var paneVerbs = map[string]bool{
 	"press": true, "motion": true, "release": true, "click": true, "dclick": true, "wheel": true,
 	"copy": true, "paste": true, "paste-primary": true, "new-tab": true, "split": true, "close-pane": true,
 	"zoom": true, "focus": true, "fake-container": true, "dump": true, "print-size": true,
+	"click-job-badge": true,
 }
 
 // doAction runs one action. Actions that finish later (records, pointer
@@ -402,6 +404,26 @@ func (a *App) doAction(action string, done func()) {
 		a.active.toggleZoom(p)
 	case "toggle-jobs":
 		a.toggleJobs(a.active)
+	case "click-job-badge":
+		// Click the focused pane's job badge for job N (1, the oldest
+		// shown, by default) at its centre, as the pointer would.
+		n := num(0, 1)
+		for _, b := range p.badgeLabels {
+			if b.job != n || !b.l.IsVisible() {
+				continue
+			}
+			if r, ok := b.l.ComputeBounds(p.widget); ok {
+				x, y := float64(r.X()+r.Width()/2), float64(r.Y()+r.Height()/2)
+				p.mousePress(1, 1, x, y, 0)
+				p.mouseRelease(x, y, 0)
+				return
+			}
+		}
+		a.reportError("%s: no job badge %d", action, n)
+	case "peek-button":
+		if !a.clickPeekButton(arg) {
+			a.reportError("%s: no peek button %q", action, arg)
+		}
 	case "focus":
 		d, ok := focusDirs[arg]
 		if !ok {

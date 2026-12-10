@@ -213,14 +213,30 @@ type jobReport struct {
 	Title string `json:"title"`
 	State string `json:"state"` // running, done or failed
 	Exit  int    `json:"exit"`  // the command's status once it ended
-	Dir   string `json:"dir"`
+	// Pending, Ghost and Waiting are the pane's jobPane fields: it waits
+	// to show, it is a badge on its agent's pane, its command waits for
+	// input.
+	Pending bool   `json:"pending"`
+	Ghost   bool   `json:"ghost"`
+	Waiting bool   `json:"waiting"`
+	Dir     string `json:"dir"`
 }
 
 // badgeReport is one label of a pane's badge row.
 type badgeReport struct {
 	Text string      `json:"text"`
-	Role string      `json:"role"` // badges.Role, e.g. "scroll" or "agent-needs"
+	Role string      `json:"role"`          // badges.Role, e.g. "scroll" or "agent-needs"
+	Job  int         `json:"job,omitempty"` // a job badge's badges.Badge.Job
 	Rect *rectReport `json:"rect,omitempty"`
+}
+
+// jobPeekReport is the open peek at a job: its job pane's id, its head
+// and body as shown, and whether it offers Close.
+type jobPeekReport struct {
+	Job   int    `json:"job"`
+	Head  string `json:"head"`
+	Text  string `json:"text"`
+	Close bool   `json:"close"`
 }
 
 // badgeInputReport is a badges.Input.
@@ -325,6 +341,7 @@ type uiSnapshot struct {
 	Quit          *quitReport         `json:"quit_dialog,omitempty"`
 	Rename        *renameReport       `json:"rename"`        // the rename dialog; null when closed
 	CtxMenu       *ctxMenuReport      `json:"ctx_menu"`      // the open context menu (ctxmenu.go); null when none
+	JobPeek       *jobPeekReport      `json:"job_peek"`      // the open peek at a job (jobpeek.go); null when none
 	CloseConfirm  []string            `json:"close_confirm"` // what the open close dialog lists as running; null when none
 	MenuPassCheck bool                `json:"menu_pass_check"`
 	Find          *findReport         `json:"find,omitempty"`
@@ -370,6 +387,7 @@ type prefsReport struct {
 	SetupNote   string        `json:"setup_note"`
 	HooksHint   bool          `json:"hooks_hint"`
 	PresentAuto bool          `json:"present_auto"`
+	Jobs        string        `json:"jobs"` // the jobs choice: panes or badges
 }
 
 type findReport struct {
@@ -651,6 +669,9 @@ func (a *App) snapshot(label string) *uiSnapshot {
 	}
 	s.KeyboardFocus = a.keyboardFocus()
 	s.CtxMenu = a.ctxMenuReport()
+	if pk := a.jobPeek; pk != nil {
+		s.JobPeek = &jobPeekReport{Job: pk.job.id, Head: pk.head.Text(), Text: pk.body.Text(), Close: pk.close.IsVisible()}
+	}
 	if a.closeDialog != nil {
 		s.CloseConfirm = a.closeBusy
 	}
@@ -721,6 +742,7 @@ func (a *App) snapshot(label string) *uiSnapshot {
 		pr.NotifyCommandAfter = int(w.notify.commandAfter.Value())
 		pr.Hooks, pr.Skills, pr.SetupNote = w.hooksShown(), w.skillsShown(), w.setup.note.Text()
 		pr.HooksHint, pr.PresentAuto = w.hooksHint.Active(), w.presentAuto.Active()
+		pr.Jobs = w.jobs.ActiveName()
 		s.Prefs = pr
 	}
 	s.Restore = a.restoreReport()
@@ -796,7 +818,8 @@ func (a *App) paneReport(g winGeom, ox, oy int, p *Pane) paneReport {
 		Pass: p.passthrough, Notified: a.alerts.tracker.Shown(p.id),
 	}
 	if j := p.job; j != nil {
-		r.Job = &jobReport{Owner: j.owner.id, Title: j.title, State: "running", Exit: j.exit, Dir: j.dir}
+		r.Job = &jobReport{Owner: j.owner.id, Title: j.title, State: "running", Exit: j.exit, Dir: j.dir,
+			Pending: j.pending, Ghost: j.ghost, Waiting: j.waiting}
 		if j.ended {
 			r.Job.State = map[bool]string{true: "done", false: "failed"}[j.exit == 0]
 		}
@@ -821,7 +844,7 @@ func (a *App) paneReport(g winGeom, ox, oy int, p *Pane) paneReport {
 			}
 		}
 		text := b.l.Text()
-		r.Badges = append(r.Badges, badgeReport{Text: text, Role: strings.Join(roles, " "), Rect: a.widgetRect(g, b.l)})
+		r.Badges = append(r.Badges, badgeReport{Text: text, Role: strings.Join(roles, " "), Job: b.job, Rect: a.widgetRect(g, b.l)})
 		r.BadgeRow = text + r.BadgeRow
 	}
 	if p.atlas != nil {
@@ -865,20 +888,7 @@ func (a *App) paneReport(g winGeom, ox, oy int, p *Pane) paneReport {
 		}
 		ls := p.s.Term.LinkStats()
 		r.Links = linkReport{URLs: ls.URLs, IDs: ls.IDs, Sweeps: ls.Sweeps, Freed: ls.Freed}
-		for y := 0; y < rows; y++ {
-			var b strings.Builder
-			for _, gl := range session.CaptureRow(p.s.Term, y, cols) {
-				if gl.Width < 0 {
-					continue
-				}
-				if gl.Char == 0 {
-					b.WriteByte(' ')
-				} else {
-					b.WriteRune(gl.Char)
-				}
-			}
-			r.Text = append(r.Text, strings.TrimRight(b.String(), " "))
-		}
+		r.Text = screenRows(p.s)
 		if cy := p.s.Term.Cursor().Y; cy >= 0 && cy < len(r.Text) {
 			r.Line = r.Text[cy]
 		}
@@ -1074,6 +1084,7 @@ func (a *App) settingsInForce() map[string]any {
 		"notifications": map[string]any{"enabled": st.alerts.Enabled, "states": alert.Names(st.alerts.States),
 			"command_after": st.alerts.CommandAfter.Seconds()},
 		"hooks_hint": st.hooksHint, "new_dir": st.NewDir, "restore": st.restore, "restore_scrollback": st.restoreSB,
+		"jobs": st.Jobs,
 	}
 }
 

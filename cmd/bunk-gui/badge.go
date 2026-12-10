@@ -76,6 +76,7 @@ type badgeLabel struct {
 	l    *gtk.Inscription
 	text string
 	role badges.Role
+	job  int // badges.Badge.Job: which of the pane's jobBadges it shows
 }
 
 // newBadgeRow creates the pane's badge row, empty, in its frame overlay.
@@ -100,6 +101,12 @@ func (p *Pane) badgeInput() badges.Input {
 	in.CommandState, in.Command = p.mark.State, p.mark.Name
 	if p.job != nil {
 		in.CommandState, in.Command = p.job.mark()
+	} else if p.tab != nil {
+		var top [badges.MaxJobs]*Pane
+		n := p.tab.collectJobBadges(p.tab.root, p, &top, 0)
+		for i, q := range top[:n] {
+			in.Jobs[i].State, in.Jobs[i].Title = q.job.mark()
+		}
 	}
 	in.Zoomed = p.tab != nil && p.tab.zoom == p
 	in.Flash = p.flash
@@ -184,6 +191,7 @@ func (p *Pane) syncBadges() {
 			continue
 		}
 		want := row.Badges[i]
+		b.job = want.Job
 		if b.text != want.Text {
 			b.text = want.Text
 			b.l.SetText(want.Text)
@@ -203,6 +211,28 @@ func (p *Pane) syncBadges() {
 	p.badgeRow.SetMarginEnd(int(math.Round(float64(row.Inset) * k.cellW)))
 	p.badgeRow.SetMarginTop(k.top)
 	p.badgeRow.SetVisible(len(row.Badges) > 0)
+}
+
+// jobBadgeAt returns the job whose badge is at x, y in p's view, and the
+// badge; nil when there is none.
+func (p *Pane) jobBadgeAt(x, y float64) (*Pane, *gtk.Inscription) {
+	if p.job != nil || p.tab == nil || p.badgeRow == nil || !p.badgeRow.IsVisible() {
+		return nil, nil
+	}
+	jobs := p.tab.jobBadges(p)
+	for _, b := range p.badgeLabels {
+		if b.job < 1 || b.job > len(jobs) || !b.l.IsVisible() {
+			continue
+		}
+		r, ok := b.l.ComputeBounds(p.widget)
+		if !ok {
+			continue
+		}
+		if x >= float64(r.X()) && x < float64(r.X()+r.Width()) && y >= float64(r.Y()) && y < float64(r.Y()+r.Height()) {
+			return jobs[b.job-1], b.l
+		}
+	}
+	return nil, nil
 }
 
 // badgeFontCSS sets the badges in the terminal font; badgeFontNow is the

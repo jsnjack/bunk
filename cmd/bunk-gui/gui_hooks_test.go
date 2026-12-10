@@ -44,13 +44,16 @@ func TestGUIHooksPrefs(t *testing.T) {
 			"pref-scroll hooks-hint",
 			"ptr-at pref hooks-hint", "ptr-click",
 			"wait prefs.hooks_hint=false run.reloads>=1",
+			"pref-scroll jobs-badges",
+			"ptr-at pref jobs-badges", "ptr-click",
+			"wait prefs.jobs=badges settings.jobs=badges",
 			"dialog-close",
 			"wait prefs=null",
 			"quit",
 		},
 	})
 	before := g.snap("before").Prefs
-	if before == nil || !before.HooksHint {
+	if before == nil || !before.HooksHint || before.Jobs != "panes" {
 		t.Fatalf("preferences opened with %+v", before)
 	}
 	var agents []string
@@ -76,7 +79,7 @@ func TestGUIHooksPrefs(t *testing.T) {
 	if !slices.Equal(g.Opened, []string{hooksDocsURL}) {
 		t.Errorf("opened %q, want the setup guide", g.Opened)
 	}
-	if got := readFile(t, g.file("config.toml")); got != "hooks_hint = false\n\n# mine\n" {
+	if got := readFile(t, g.file("config.toml")); got != "hooks_hint = false\njobs = \"badges\"\n\n# mine\n" {
 		t.Errorf("config.toml:\n%s", got)
 	}
 }

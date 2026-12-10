@@ -131,7 +131,7 @@ func TestRootCommandConventions(t *testing.T) {
 		}
 	})
 	t.Run("test flags are hidden", func(t *testing.T) {
-		want := []string{"agent-home", "alloc-probe", "do", "dump", "dump-size", "maximize-after", "offer-restore", "report", "restore",
+		want := []string{"agent-home", "alloc-probe", "do", "dump", "dump-size", "job-delays", "maximize-after", "offer-restore", "report", "restore",
 			"verify", "wait-focus"}
 		var hidden []string
 		rootCmd.Flags().VisitAll(func(f *pflag.Flag) {

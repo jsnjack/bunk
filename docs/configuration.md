@@ -23,6 +23,7 @@ hooks_hint = true          # offer to set up missing or outdated agent hooks in 
 restore = true             # save the windows and offer them back at the next start
 restore_scrollback = true  # save each pane's scrollback with them
 new_dir = "~"              # where new tabs and windows start; "current" uses the active pane's directory
+jobs = "panes"             # agents' long commands: "panes" that close after a success, or "badges"
 
 [keys]                     # one key or a list; actions in cmd/bunk-gui/bindings.go
 next_tab = ["ctrl+right", "ctrl+pgdn"]
@@ -164,7 +165,7 @@ These are the key fields agents may need to know about:
 
 bunk-gui reads `~/.config/bunk-gui/config.toml` (`--config`): `tabs`,
 `rail_open`, `rail_style`, `rail_peek_delay`, `font`, `font_size`, `text_zoom`, `theme`, `hooks_hint`,
-`restore`, `restore_scrollback`, `new_dir`, `[themes.NAME]`, `[[agents]]`, `[notifications]`, `[present]` and `[keys]`. `theme` and
+`restore`, `restore_scrollback`, `new_dir`, `jobs`, `[themes.NAME]`, `[[agents]]`, `[notifications]`, `[present]` and `[keys]`. `theme` and
 `[themes.NAME]` work as in bunk's config, and `--theme` overrides `theme`
 for one run. `new_dir` is where new tabs and windows start: `~` (the
 default), `~/…`, an absolute path, or `current` for the active pane's
@@ -174,7 +175,10 @@ shell starts its first tabs there too, unless `--working-directory` names
 another; with `current` it starts them in bunk-gui's working directory. `rail_peek_delay` is how many
 milliseconds Alt is held alone before the collapsed rail labels its tabs
 (`railpeek.go`), 0 to 2000 and 200 by default; the delay lets Alt+A or a
-shell's Alt+B finish without the labels flashing. Every key reloads live
+shell's Alt+B finish without the labels flashing. `jobs` is how a command
+an agent runs with `bunk-gui run` shows: `"panes"` (the default) or
+`"badges"` (`jobpane.go`, docs/features.md); a change applies to jobs that
+start afterwards. Every key reloads live
 (`configwatch.go`); turning `restore` on gives a window that started
 without it a slot, so it saves from then on. A new key gets a control in
 Preferences (`prefs.go`), a field in `prefsReport` and a step in

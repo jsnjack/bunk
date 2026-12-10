@@ -5,28 +5,79 @@ package main
 // watches the root, and the one that issued the job's token opens a job
 // pane below that token's pane, without taking the focus. The pane runs
 // "bunk-gui job-attach DIR", which shows the command's output and passes
-// the pane's keys and size back; it exits with the command's status, and
-// the pane stays, with a done or failed badge, until the user closes it.
+// the pane's keys and size back; it exits with the command's status.
+//
+// The pane is in the tab's tree from the start, but out of sight until it
+// shows: with jobs = "panes" once the command has run for a moment, with
+// jobs = "badges" when the user asks for it from the job's badge on the
+// agent's pane (jobpeek.go). Either way it shows when the command waits
+// for input, and it closes a moment after the command succeeds.
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"math"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
+	"unicode/utf8"
 
+	coreglib "github.com/diamondburned/gotk4/pkg/core/glib"
 	"github.com/diamondburned/gotk4/pkg/gio/v2"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
 
+	"bunk/internal/badges"
 	"bunk/internal/jobs"
 	"bunk/internal/session"
+	"bunk/internal/vt10x"
 )
 
 // maxJobPanes is how many job panes an agent gets before a new job of its
 // takes the place of a finished one.
 const maxJobPanes = 3
+
+// The values of the jobs setting.
+const (
+	jobsPanes  = "panes"  // a job pane once the command has run a moment
+	jobsBadges = "badges" // a badge on the agent's pane, a pane on request
+)
+
+// jobDelays are the moments a job pane waits for (--job-delays): reveal,
+// how long a command runs before its pane shows with jobs = "panes"; close,
+// how long a pane stays after its command succeeded; quiet, how long a
+// command is silent before its screen counts as waiting for input
+// (jobWaits). Zero shows at once, never closes and never asks.
+type jobDelays struct{ reveal, close, quiet time.Duration }
+
+// defaultJobDelays is --job-delays' default.
+const defaultJobDelays = "2s,5s,1500ms"
+
+// jobPollMs is how often watchJobInput looks at the running jobs.
+const jobPollMs = 250
+
+// parseJobDelays reads --job-delays: three Go durations, comma-separated.
+func parseJobDelays(s string) (jobDelays, error) {
+	parts := strings.Split(s, ",")
+	if len(parts) != 3 {
+		return jobDelays{}, fmt.Errorf("%q: want REVEAL,CLOSE,QUIET", s)
+	}
+	var ds [3]time.Duration
+	for i, part := range parts {
+		d, err := time.ParseDuration(strings.TrimSpace(part))
+		if err == nil && d < 0 {
+			err = errors.New("negative")
+		}
+		if err != nil {
+			return jobDelays{}, fmt.Errorf("%q: %w", s, err)
+		}
+		ds[i] = d
+	}
+	return jobDelays{reveal: ds[0], close: ds[1], quiet: ds[2]}, nil
+}
 
 // jobPane is what a job pane shows besides its terminal.
 type jobPane struct {
@@ -38,7 +89,26 @@ type jobPane struct {
 	seq   int      // the window's count of job panes when this one opened
 	ended bool     // job-attach has exited
 	exit  int      // its exit status, the command's, once ended
+	// start and end are when the pane opened and when job-attach exited.
+	start, end time.Time
+	// pending: jobs = "panes", and the command has not yet run for the
+	// reveal delay; a command that succeeds by then never shows.
+	pending bool
+	// ghost: jobs = "badges"; the job shows as a badge on its agent's
+	// pane until the user asks for its pane or it waits for input.
+	ghost bool
+	// waiting: the command waits for input (jobWaits) and has written
+	// nothing since; checked is the newest output jobWaits looked at
+	// (Pane.outLast).
+	waiting bool
+	checked int64
+	// closeGen is bumped by each closing timer, so an older one leaves the
+	// pane alone.
+	closeGen int
 }
+
+// hidden reports whether the job's pane waits to show: pending or a ghost.
+func (j *jobPane) hidden() bool { return j.pending || j.ghost }
 
 // watchJobs opens job panes for the jobs that this window's panes start.
 func (a *App) watchJobs() {
@@ -110,9 +180,12 @@ func (a *App) openJob(dir string) {
 	a.jobsOpened[dir] = true
 	args := []string{exe, "job-attach", dir}
 	t := owner.tab
+	jp := &jobPane{owner: owner, dir: dir, title: j.Title, argv: j.Argv, cwd: j.Cwd, start: time.Now()}
 	var np *Pane
+	shown := false // a rerun shows where its last run showed
 	if old := reusedJobPane(t.panes(), owner, j.Argv, j.Cwd, t.focus, t.zoom); old != nil {
 		slog.Debug("jobs: job takes a finished job's pane", "old", old.id, "title", old.job.title)
+		shown = !old.job.hidden()
 		np = a.replaceJob(old, owner, args)
 	} else {
 		np = a.splitJob(owner, args)
@@ -121,9 +194,288 @@ func (a *App) openJob(dir string) {
 		return
 	}
 	a.jobSeq++
-	np.job = &jobPane{owner: owner, dir: dir, title: j.Title, argv: j.Argv, cwd: j.Cwd, seq: a.jobSeq}
-	slog.Debug("jobs: job pane", "pane", np.id, "owner", owner.id, "title", j.Title)
-	np.syncBadges()
+	jp.seq = a.jobSeq
+	np.job = jp
+	switch {
+	case shown:
+	case a.settings.Jobs == jobsBadges:
+		jp.ghost = true
+	case a.cfg.delays.reveal > 0:
+		jp.pending = true
+		coreglib.TimeoutAdd(uint(a.cfg.delays.reveal.Milliseconds()), func() bool {
+			if !np.removeOnce && jp.pending {
+				a.showJob(np)
+			}
+			return false
+		})
+	}
+	slog.Debug("jobs: job pane", "pane", np.id, "owner", owner.id, "title", j.Title, "pending", jp.pending, "ghost", jp.ghost)
+	t.syncJobs()
+	a.syncJobBadges(np)
+	a.watchJobInput()
+}
+
+// showJob shows job pane p, which waited to show, below its agent and
+// without the focus. A zoom or hidden job panes still keep it out of
+// sight; its badge on the agent's pane then stands for it.
+func (a *App) showJob(p *Pane) {
+	j := p.job
+	if p.removeOnce || !j.hidden() {
+		return
+	}
+	j.pending, j.ghost = false, false
+	slog.Debug("jobs: job pane shows", "pane", p.id, "waiting", j.waiting)
+	p.tab.syncJobs()
+	a.syncJobBadges(p)
+	a.refreshChrome()
+}
+
+// pinJob shows job pane p because the user asked to (its peek's Show
+// pane): whatever keeps it out of sight, a zoom or hidden job panes, ends.
+func (a *App) pinJob(p *Pane) {
+	if p.removeOnce {
+		return
+	}
+	t := p.tab
+	if t.zoom != nil && t.zoom != p {
+		t.unzoom()
+	}
+	t.jobsHidden = false
+	p.job.pending, p.job.ghost = false, false
+	t.syncJobs()
+	a.syncJobBadges(p)
+	a.refreshChrome()
+}
+
+// syncJobBadges brings the badges of job pane p and of its agent's pane up
+// to date: the agent's pane shows the jobs that are out of sight.
+func (a *App) syncJobBadges(p *Pane) {
+	p.syncBadges()
+	if o := p.job.owner; o != nil {
+		o.syncBadges()
+	}
+}
+
+// jobBadges lists the job panes of owner's that its pane shows as badges:
+// those out of sight, because jobs = "badges", hidden job panes or a zoom
+// keep them so, but not one about to show; the newest badges.MaxJobs, in
+// the order they opened.
+func (t *Tab) jobBadges(owner *Pane) []*Pane {
+	var top [badges.MaxJobs]*Pane
+	n := t.collectJobBadges(t.root, owner, &top, 0)
+	return top[:n:n]
+}
+
+// collectJobBadges adds to top[:n], oldest first, the panes under nd that
+// jobBadges lists, keeping the newest, and returns how many top holds. It
+// allocates nothing, as the badge sync after every frame must not.
+func (t *Tab) collectJobBadges(nd *node, owner *Pane, top *[badges.MaxJobs]*Pane, n int) int {
+	switch {
+	case nd == nil:
+		return n
+	case nd.pane == nil:
+		n = t.collectJobBadges(nd.a, owner, top, n)
+		return t.collectJobBadges(nd.b, owner, top, n)
+	}
+	p := nd.pane
+	j := p.job
+	if j == nil || j.owner != owner || p.removeOnce || j.pending ||
+		!(j.ghost || t.jobsHidden || t.zoom != nil && t.zoom != p) {
+		return n
+	}
+	i := n
+	switch {
+	case n < len(top):
+		n++
+	case j.seq < top[0].job.seq:
+		return n // older than every one kept
+	default:
+		copy(top[:], top[1:]) // the oldest makes room
+		i = n - 1
+	}
+	for ; i > 0 && top[i-1].job.seq > j.seq; i-- {
+		top[i] = top[i-1]
+	}
+	top[i] = p
+	return n
+}
+
+// closeJobLater closes job pane p, whose command succeeded, once the close
+// delay has passed and the user is not in it (jobInUse); it looks again
+// after each further delay.
+func (a *App) closeJobLater(p *Pane) {
+	d := a.cfg.delays.close
+	if d <= 0 {
+		return
+	}
+	p.job.closeGen++
+	gen := p.job.closeGen
+	coreglib.TimeoutAdd(uint(d.Milliseconds()), func() bool {
+		if p.removeOnce || p.job.closeGen != gen {
+			return false
+		}
+		if a.jobInUse(p) {
+			return true
+		}
+		a.closeJob(p)
+		return false
+	})
+}
+
+// jobInUse reports whether the user is in job pane p or its tab in a way
+// that closing it would disturb: it has the focus or the pointer, is
+// scrolled back, holds a selection or is peeked at, or the tab is zoomed
+// (closing a pane ends a zoom).
+func (a *App) jobInUse(p *Pane) bool {
+	t := p.tab
+	if t.zoom != nil || t.focus == p || p.pointerIn || p.tv.sbOff > 0 {
+		return true
+	}
+	if pk := a.jobPeek; pk != nil && pk.job == p {
+		return true
+	}
+	p.s.Lock()
+	sel := p.s.SelText() != ""
+	p.s.Unlock()
+	return sel
+}
+
+// closeJob closes job pane p on its own: not a pane alone in its tab, and
+// the keyboard focus stays where it is, say in the document panel.
+func (a *App) closeJob(p *Pane) {
+	t := p.tab
+	if p.removeOnce {
+		return
+	}
+	if n := t.find(p); n == nil || n.parent == nil {
+		return
+	}
+	slog.Debug("jobs: job pane closes", "pane", p.id, "title", p.job.title)
+	keep := a.win.Focus()
+	outside := keep != nil && !gtk.BaseWidget(keep).IsAncestor(t.holder)
+	a.closePane(p)
+	if outside {
+		gtk.BaseWidget(keep).GrabFocus()
+	}
+}
+
+// watchJobInput looks at the running jobs every jobPollMs while there are
+// any: a command that has been quiet for the quiet delay and whose screen
+// waits for input (jobWaits) shows its pane, and its badges say needs you
+// until it writes again or the user types into it.
+func (a *App) watchJobInput() {
+	if a.jobsPolling || a.cfg.delays.quiet <= 0 {
+		return
+	}
+	a.jobsPolling = true
+	coreglib.TimeoutAdd(jobPollMs, func() bool {
+		running := false
+		for _, p := range a.panes {
+			if a.finished || p == nil || p.removeOnce || p.job == nil || p.job.ended {
+				continue
+			}
+			running = true
+			a.checkJobInput(p)
+		}
+		a.jobsPolling = running
+		return running
+	})
+}
+
+// checkJobInput is watchJobInput's look at job pane p.
+func (a *App) checkJobInput(p *Pane) {
+	j := p.job
+	last := p.outLast.Load()
+	if last == 0 {
+		return
+	}
+	if monoNs()-last < a.cfg.delays.quiet.Nanoseconds() {
+		if j.waiting {
+			j.waiting = false
+			a.syncJobBadges(p)
+		}
+		return
+	}
+	if j.waiting || j.checked == last {
+		return
+	}
+	j.checked = last
+	p.s.Lock()
+	waits := jobWaits(p.s.Term)
+	p.s.Unlock()
+	if !waits {
+		return
+	}
+	slog.Debug("jobs: job waits for input", "pane", p.id, "title", j.title)
+	j.waiting = true
+	if j.hidden() {
+		a.showJob(p)
+		return
+	}
+	a.syncJobBadges(p)
+}
+
+// jobAnswered records that the user typed into job pane p: it no longer
+// counts as waiting for input, whatever the command writes back.
+func (a *App) jobAnswered(p *Pane) {
+	j := p.job
+	j.checked = p.outLast.Load()
+	if j.waiting {
+		j.waiting = false
+		a.syncJobBadges(p)
+	}
+}
+
+// jobWaits reports whether a quiet command waits for input, as its screen
+// shows: a full-screen program, or a visible cursor after a prompt on its
+// line (promptLike). The caller holds the session lock.
+func jobWaits(t vt10x.Terminal) bool {
+	if t.Mode()&vt10x.ModeAltScreen != 0 {
+		return true
+	}
+	if !t.CursorVisible() {
+		return false
+	}
+	cur := t.Cursor()
+	cols, rows := t.Size()
+	if cur.X <= 0 || cur.Y < 0 || cur.Y >= rows {
+		return false
+	}
+	var b strings.Builder
+	for _, gl := range session.CaptureRow(t, cur.Y, min(cur.X, cols)) {
+		switch {
+		case gl.Width < 0:
+		case gl.Char == 0:
+			b.WriteByte(' ')
+		default:
+			b.WriteRune(gl.Char)
+		}
+	}
+	return promptLike(b.String())
+}
+
+// promptLike reports whether line, the text before the cursor, ends as a
+// prompt does: "Continue? ", "Password: ", "[y/N] ", "> ", "(yes/no) ".
+// A progress line ("45%", "Building...") does not.
+func promptLike(line string) bool {
+	line = strings.TrimRight(line, " ")
+	r, _ := utf8.DecodeLastRuneInString(line)
+	return line != "" && strings.ContainsRune("?:>]$#)", r)
+}
+
+// summary says how p's job goes, for its peek: "● tests · running 42s",
+// "✓ tests · done in 14s".
+func (j *jobPane) summary(now time.Time) string {
+	dot, label, _, _ := badges.CommandLook(j.state())
+	switch {
+	case !j.ended && j.waiting:
+		return fmt.Sprintf("%s %s · waits for input", dot, j.title)
+	case !j.ended:
+		return fmt.Sprintf("%s %s · %s %s", dot, j.title, label, jobs.FormatTook(now.Sub(j.start)))
+	case j.exit == 0:
+		return fmt.Sprintf("%s %s · done in %s", dot, j.title, jobs.FormatTook(j.end.Sub(j.start)))
+	}
+	return fmt.Sprintf("%s %s · exit %d after %s", dot, j.title, j.exit, jobs.FormatTook(j.end.Sub(j.start)))
 }
 
 // reusedJobPane picks the finished job pane of owner's, among panes, whose
@@ -253,6 +605,9 @@ func balanceJobs(n *node, width int) {
 		return
 	}
 	ca, cb := jobColumns(n.a), jobColumns(n.b)
+	if ca+cb == 0 {
+		return // nothing here shows
+	}
 	share := float64(ca) / float64(ca+cb)
 	at := func(w int) int { return int(math.Round(share * float64(w-1))) } // the divider takes 1 px
 	if now := n.paned.Width(); now > 1 {
@@ -268,10 +623,13 @@ func balanceJobs(n *node, width int) {
 	balanceJobs(n.b, max(0, width-1-left))
 }
 
-// jobColumns is how many panes side by side n holds.
+// jobColumns is how many panes side by side n holds, not counting job
+// panes that wait to show.
 func jobColumns(n *node) int {
 	switch {
 	case n == nil:
+		return 0
+	case n.pane != nil && n.pane.job != nil && n.pane.job.hidden():
 		return 0
 	case n.pane != nil:
 		return 1
@@ -293,31 +651,47 @@ func (t *Tab) lastJobOf(owner *Pane) *Pane {
 }
 
 // jobEnded records that a job pane's job-attach exited, with the
-// command's status, and keeps the pane.
+// command's status. A pane whose command failed stays; one whose command
+// succeeded closes after the close delay, at once if it never showed.
 func (a *App) jobEnded(p *Pane) {
 	if p.job.ended {
 		return
 	}
-	p.job.ended = true
-	p.job.exit = -1
+	j := p.job
+	j.ended, j.end, j.waiting = true, time.Now(), false
+	j.exit = -1
 	if ps := p.s.Cmd.ProcessState; ps != nil {
-		p.job.exit = ps.ExitCode()
+		j.exit = ps.ExitCode()
 	}
-	jobs.Remove(a.jobsRoot, p.job.dir)
-	p.syncBadges()
+	jobs.Remove(a.jobsRoot, j.dir)
+	switch {
+	case j.exit == 0 && j.pending:
+		// A command that succeeded before its pane showed never shows.
+		coreglib.IdleAdd(func() { a.closeJob(p) })
+	case j.exit == 0:
+		a.closeJobLater(p)
+	case j.pending:
+		a.showJob(p) // a failure shows
+	}
+	a.syncJobBadges(p)
 	a.refreshChrome()
 }
 
-// jobMark is the command badge of a job pane: the job's title, running
-// until it ends, then done or failed.
-func (j *jobPane) mark() (session.AgentState, string) {
+// mark is the command badge of a job pane: the job's title and state.
+func (j *jobPane) mark() (session.AgentState, string) { return j.state(), j.title }
+
+// state is how the job goes: running, needs you while it waits for input,
+// then done or failed.
+func (j *jobPane) state() session.AgentState {
 	switch {
+	case !j.ended && j.waiting:
+		return session.AgentNeedsYou
 	case !j.ended:
-		return session.AgentWorking, j.title
+		return session.AgentWorking
 	case j.exit == 0:
-		return session.AgentDone, j.title
+		return session.AgentDone
 	}
-	return session.AgentFailed, j.title
+	return session.AgentFailed
 }
 
 // hasJobs reports whether t holds a job pane.
@@ -336,7 +710,7 @@ func (a *App) toggleJobs(t *Tab) {
 		return // nothing would be left to show
 	}
 	t.jobsHidden = !t.jobsHidden
-	t.syncVisible()
+	t.syncJobs()
 	if t.jobsHidden && t.focus != nil && t.focus.job != nil {
 		next := t.focus.job.owner
 		if next == nil || next.removeOnce || next.tab != t {
@@ -385,10 +759,29 @@ func jobsLabel(t *Tab) string {
 	return "Hide job panes"
 }
 
-// syncVisible shows t's panes as its zoom and its hidden job panes say:
-// a zoomed pane alone, else every pane but hidden job panes. A part of
-// the tree that holds only job panes hides as one, so its divider goes
-// with it.
+// syncJobs gives the shown panes of each row of t's job panes equal
+// widths, then shows t's panes as syncVisible says.
+func (t *Tab) syncJobs() {
+	rows := map[*node]bool{}
+	for _, p := range t.panes() {
+		if p.job == nil {
+			continue
+		}
+		if row := jobRow(t.find(p)); !rows[row] {
+			rows[row] = true
+			balanceJobs(row, gtk.BaseWidget(row.widget()).Width())
+		}
+	}
+	t.syncVisible()
+	for _, p := range t.panes() {
+		p.syncBadges() // the agents' panes show the jobs out of sight
+	}
+}
+
+// syncVisible shows t's panes as its zoom and its job panes say: a zoomed
+// pane alone, else every pane but the job panes out of sight (outOfSight).
+// A part of the tree that holds only such panes hides as one, so its
+// divider goes with it.
 func (t *Tab) syncVisible() {
 	var walk func(n *node)
 	walk = func(n *node) {
@@ -411,8 +804,8 @@ func (t *Tab) syncVisible() {
 		}
 		return
 	}
-	if !t.jobsHidden {
-		return
+	if t.outOfSight(t.root) {
+		return // nothing would be left to show
 	}
 	var hideJobs func(n *node)
 	hideJobs = func(n *node) {
@@ -420,16 +813,28 @@ func (t *Tab) syncVisible() {
 			return
 		}
 		for _, c := range []*node{n.a, n.b} {
-			if jobsOnly(c) {
+			if t.outOfSight(c) {
 				hide(c)
 			} else {
 				hideJobs(c)
 			}
 		}
 	}
-	if !jobsOnly(t.root) {
-		hideJobs(t.root)
+	hideJobs(t.root)
+}
+
+// outOfSight reports whether every pane under n is a job pane that t keeps
+// out of sight: every job pane while the user hid them, else those that
+// wait to show.
+func (t *Tab) outOfSight(n *node) bool {
+	switch {
+	case n == nil:
+		return false
+	case n.pane != nil:
+		j := n.pane.job
+		return j != nil && (t.jobsHidden || j.hidden())
 	}
+	return t.outOfSight(n.a) && t.outOfSight(n.b)
 }
 
 // jobsOnly reports whether every pane under n is a job pane.

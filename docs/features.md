@@ -123,16 +123,31 @@ Agents can show you what they wrote in a panel beside the tab's panes
 ### Job panes
 
 Agents can run long commands where you see them. An agent runs
-`bunk-gui run -- CMD` (tests, builds, dev servers), and CMD opens in a job
-pane below the agent's pane, while the keyboard stays where it was.
+`bunk-gui run -- CMD` (tests, builds, dev servers), and CMD shows below
+the agent's pane, while the keyboard stays where it was. The `jobs`
+setting (Preferences › Agents › Long commands show as) chooses how:
+
+- `"panes"` (the default): CMD opens in a job pane once it has run for
+  2 seconds, so a command that succeeds sooner never shows. The pane
+  closes 5 seconds after CMD succeeds, but not while you are in it: it
+  has the focus or the pointer, you scrolled back or selected text. A
+  pane whose command failed stays until you close it.
+- `"badges"`: CMD shows as a badge on the agent's pane, such as
+  `● tests running`, then `✓ tests done` (gone after 5 seconds) or
+  `✕ tests failed`. Click the badge to see how it goes and its last
+  lines; Show pane opens its job pane, and Close closes a job that has
+  ended.
+- Either way, a command that waits for input, such as `Proceed? [y/N]`,
+  opens its pane at once, and its badge says `needs you` until you
+  answer.
 
 - The pane shows CMD's output with its colours and progress bars. Click
   in to answer a prompt or press Ctrl+C; your keys reach CMD.
 - The agent still gets the output, as plain text, and CMD's exit status.
 - Its badge shows the job's title (`--title`, else the command) and
-  `running`, then `done` or `failed`. The pane stays, with a last line
-  such as `✓ done in 2m 14s`, until you close it or a later job takes
-  its place; closing it while CMD runs does not stop CMD.
+  `running`, then `done` or `failed`. A finished pane keeps a last line
+  such as `✓ done in 2m 14s`; closing a pane while CMD runs does not
+  stop CMD.
 - More jobs open side by side below the agent, with equal widths. A
   rerun of the same command takes the finished pane of its last run.
   Once an agent has three job panes, a new job takes the pane of the
@@ -140,8 +155,8 @@ pane below the agent's pane, while the keyboard stays where it was.
   jobs and the pane you are in keep theirs.
 - "Hide job panes" in the main menu or the pane's menu (the
   `toggle_jobs` action, no default key) hides them all and shows them
-  again; F12 on the agent's pane zooms it as before, and a job that
-  starts meanwhile stays out of sight. "Close finished job panes" (the
+  again; F12 on the agent's pane zooms it as before. Jobs out of sight
+  show as badges on the agent's pane. "Close finished job panes" (the
   `close_finished_jobs` action, no default key) closes every job pane
   whose job has ended.
 - Outside bunk-gui, or where an agent's sandbox closes /tmp, bunk-gui run

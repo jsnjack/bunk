@@ -542,6 +542,9 @@ func (p *Pane) write(data []byte) {
 		p.inputRefused(err)
 		return
 	}
+	if p.job != nil {
+		p.app.jobAnswered(p)
+	}
 	p.events.Add(1)
 }
 

@@ -343,6 +343,16 @@ func (a *App) removePane(p *Pane) {
 	}
 	if p.job != nil {
 		jobs.Remove(a.jobsRoot, p.job.dir) // the command goes on without its pane
+		if o := p.job.owner; o != nil {
+			o.syncBadges() // its badge goes
+		}
+	} else {
+		// Jobs that wait to show lose their badge with their agent's pane.
+		for _, q := range a.panes {
+			if q != nil && !q.removeOnce && q.job != nil && q.job.owner == p && q.job.hidden() {
+				coreglib.IdleAdd(func() { a.showJob(q) })
+			}
+		}
 	}
 	a.tabAskPaneGone(p)
 	p.s.Close()

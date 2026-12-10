@@ -63,9 +63,10 @@ type prefsWindow struct {
 	fontSize, zoom      *adw.SpinRow
 	themes              []themeChoice // the Theme section (prefs_theme.go)
 	notify              *notifyPrefs
-	setup               *setupPrefs    // each agent's hooks and skill (prefs_hooks.go)
-	presentAuto         *adw.SwitchRow // [present] auto
-	hooksHint           *adw.SwitchRow // hooks_hint
+	setup               *setupPrefs      // each agent's hooks and skill (prefs_hooks.go)
+	presentAuto         *adw.SwitchRow   // [present] auto
+	hooksHint           *adw.SwitchRow   // hooks_hint
+	jobs                *adw.ToggleGroup // jobs ("panes" or "badges")
 
 	agents   *adw.PreferencesGroup // the [[agents]] entries
 	addAgent *adw.ButtonRow        // last in agents
@@ -415,7 +416,9 @@ func (w *prefsWindow) scrollTo(name string) error {
 		content = vp.Child()
 	}
 	b, ok := gtk.BaseWidget(c).ComputeBounds(content)
-	if !ok || !gtk.BaseWidget(c).IsDrawable() {
+	// A control on a page just switched to has no size until the page is
+	// laid out, and nothing scrolls before then.
+	if !ok || !gtk.BaseWidget(c).IsDrawable() || b.Height() <= 0 {
 		return errors.New("preference control not laid out")
 	}
 	adj := sw.VAdjustment()

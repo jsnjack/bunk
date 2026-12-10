@@ -171,6 +171,9 @@ func TestBadgeParityTUI(t *testing.T) {
 	p := regressionPane(10, 2)
 	for _, c := range badgetest.Cases {
 		t.Run(c.Name, func(t *testing.T) {
+			if c.HasJobs() {
+				t.Skip("bunk's TUI runs no jobs")
+			}
 			in := c.In
 			s := badgeState{pass: in.Passthrough, scroll: in.ScrollOffset, agent: paneAgent{in.Agent, in.State, in.Notice},
 				process: in.Process, ctype: in.ContainerType, cid: in.ContainerID, host: in.SSHHost,

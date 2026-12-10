@@ -50,6 +50,7 @@ func (a *App) reloadSettings() {
 	a.settings.Keys, a.settings.keymap, a.settings.was = st.Keys, st.keymap, st.was
 	a.settings.Agents = st.Agents
 	a.settings.NewDir = st.NewDir
+	a.settings.Jobs = st.Jobs // jobs that start from now on
 	a.settings.Present, a.settings.presentAuto = st.Present, st.presentAuto
 	a.settings.RailStyle = st.RailStyle // refreshChrome's key holds it, so the rail redraws
 	a.settings.RailPeekDelay = st.RailPeekDelay

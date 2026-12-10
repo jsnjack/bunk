@@ -44,6 +44,10 @@ type config struct {
 	script     string
 	gsk        string
 	agentHome  string // tests: the home directory whose agent hooks count
+	// jobDelays is --job-delays: when job panes show, close and count as
+	// waiting for input (jobpane.go); delays holds it parsed.
+	jobDelays string
+	delays    jobDelays
 	// restoreID is the snapshot to open (--restore); offerRestore shows
 	// the banner for snapshots no window holds (restore.go).
 	restoreID    string
@@ -62,7 +66,7 @@ var (
 
 // testFlags only serve the window tests, other automated runs and the
 // windows bunk-gui starts itself, so --help leaves them out.
-var testFlags = []string{"restore", "offer-restore", "do", "report", "verify", "wait-focus", "alloc-probe", "dump", "dump-size", "maximize-after", "agent-home"}
+var testFlags = []string{"restore", "offer-restore", "do", "report", "verify", "wait-focus", "alloc-probe", "dump", "dump-size", "maximize-after", "agent-home", "job-delays"}
 
 func init() {
 	pf := rootCmd.PersistentFlags()
@@ -93,6 +97,7 @@ func init() {
 	f.BoolVar(&opts.offerRestore, "offer-restore", true, "offer the windows of the last session back")
 	f.StringVar(&opts.script, "do", "", "run test `ACTIONS` on the main thread, e.g. '1s scroll 10; 2s dump x.png' (see script.go)")
 	f.StringVar(&opts.report, "report", "", "on exit, write a JSON record of the run (state snapshots, marks, latencies) to `FILE`")
+	f.StringVar(&opts.jobDelays, "job-delays", defaultJobDelays, "job panes: show after `REVEAL,CLOSE,QUIET` (Go durations; 0 shows at once, never closes, never asks)")
 	f.StringVar(&opts.agentHome, "agent-home", "", "read the agents' hook configuration under `DIR`, not the home directory")
 	f.BoolVar(&opts.verify, "verify", false, "on exit, check texel:pixel mapping through GSK")
 	f.BoolVar(&opts.waitFocus, "wait-focus", false, "headless tests: give the compositor a keyboard, wait for keyboard focus, then start --do")
@@ -153,6 +158,9 @@ func runApp(cfg config, debug, trace bool) error {
 	dumpW, dumpH, err := parseDims(cfg.dumpSize)
 	if err != nil {
 		return fmt.Errorf("--dump-size: %w", err)
+	}
+	if cfg.delays, err = parseJobDelays(cfg.jobDelays); err != nil {
+		return fmt.Errorf("--job-delays: %w", err)
 	}
 	if cfg.workDir != "" {
 		if cfg.workDir, err = checkDir(cfg.workDir); err != nil {

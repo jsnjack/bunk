@@ -34,6 +34,9 @@ import (
 //	restore_scrollback = true # save each pane's scrollback with them
 //	new_dir = "~"            # where new tabs and windows start: a directory, or
 //	                         # "current" for the active pane's (newDir, chrome.go)
+//	jobs = "panes"           # agents' long commands (bunk-gui run): "panes", job panes
+//	                         # that close after a success, or "badges" on the agent's
+//	                         # pane, with a pane only on request or for a prompt (jobpane.go)
 //
 //	[themes.paper]           # a custom theme, as in bunk's config (theme.Def)
 //	background = "#FDF6E3"
@@ -88,6 +91,13 @@ type Settings struct {
 	// "~" for the home directory (the default), or "current" for the
 	// active pane's directory. Splits always start in their pane's.
 	NewDir string `toml:"new_dir"`
+	// Jobs is jobs: how a command an agent runs with bunk-gui run shows.
+	// "panes" (the default) opens a job pane below the agent once the
+	// command has run a moment, and closes it a moment after the command
+	// succeeds; "badges" shows a badge on the agent's pane instead, and a
+	// job pane only when the user asks for it or the command waits for
+	// input (jobpane.go).
+	Jobs string `toml:"jobs"`
 	// Present is the [present] table: the document panel.
 	Present presentConfig `toml:"present"`
 
@@ -130,7 +140,7 @@ const (
 
 func defaultSettings() Settings {
 	km, _ := resolveKeys(nil)
-	return Settings{Tabs: "rail", RailStyle: "ring", RailPeekDelay: railPeekDelayDefault, NewDir: "~", Font: "Noto Sans Mono", FontSize: 11, TextZoom: 100, Theme: theme.Default,
+	return Settings{Tabs: "rail", RailStyle: "ring", RailPeekDelay: railPeekDelayDefault, NewDir: "~", Jobs: jobsPanes, Font: "Noto Sans Mono", FontSize: 11, TextZoom: 100, Theme: theme.Default,
 		keymap: km, was: map[string][]string{}, alerts: alert.Default(), hooksHint: true,
 		restore: true, restoreSB: true}
 }
@@ -198,6 +208,13 @@ func loadSettings(path string) (Settings, error) {
 			st.NewDir = f.NewDir
 		} else {
 			problems = append(problems, fmt.Sprintf("new_dir = %q (want an absolute path, ~/… or \"current\")", f.NewDir))
+		}
+	}
+	if md.IsDefined("jobs") {
+		if f.Jobs == jobsPanes || f.Jobs == jobsBadges {
+			st.Jobs = f.Jobs
+		} else {
+			problems = append(problems, fmt.Sprintf("jobs = %q (want %q or %q)", f.Jobs, jobsPanes, jobsBadges))
 		}
 	}
 	if md.IsDefined("rail_open") {

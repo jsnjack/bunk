@@ -19,6 +19,15 @@ type Case struct {
 
 func b(text string, role badges.Role) badges.Badge { return badges.Badge{Text: text, Role: role} }
 
+// jb is the badge of the job at index i-1 of Input.Jobs.
+func jb(text string, role badges.Role, i int) badges.Badge {
+	return badges.Badge{Text: text, Role: role, Job: i}
+}
+
+// HasJobs reports whether c shows job badges, which only bunk-gui has:
+// bunk's TUI runs no jobs.
+func (c Case) HasJobs() bool { return c.In.Jobs != [badges.MaxJobs]badges.Job{} }
+
 const long = "Claude needs your permission to use Bash for npm install"
 
 // Cases covers every badge kind and role, their order, the notice, wide
@@ -74,6 +83,26 @@ var Cases = []Case{
 	{Name: "an agent over a command", In: badges.Input{Agent: "claude", State: session.AgentIdle,
 		Command: "make", CommandState: session.AgentDone, Width: 80},
 		Want: []badges.Badge{b(" ○ claude idle ", badges.RoleIdle)}},
+	{Name: "jobs beside an agent", In: badges.Input{Agent: "claude", State: session.AgentWorking,
+		Jobs: [badges.MaxJobs]badges.Job{{State: session.AgentWorking, Title: "tests"}, {State: session.AgentFailed, Title: "lint"}}, Width: 80},
+		Want: []badges.Badge{b(" ● claude working ", badges.RoleWorking),
+			jb(" ● tests running ", badges.RoleWorking, 1), jb(" ✕ lint failed ", badges.RoleFailed, 2)}},
+	{Name: "job needs you, after the context", In: badges.Input{Agent: "codex", State: session.AgentIdle,
+		Process: "ssh", SSHHost: "build01", Jobs: [badges.MaxJobs]badges.Job{{State: session.AgentNeedsYou, Title: "npm install"}}, Width: 80},
+		Want: []badges.Badge{b(" ○ codex idle ", badges.RoleIdle), b(" ⇄ build01 ", badges.RoleSSH),
+			jb(" ◐ npm install needs you ", badges.RoleNeedsYou, 1)}},
+	{Name: "job without a title", In: badges.Input{Jobs: [badges.MaxJobs]badges.Job{{State: session.AgentDone, Title: ""}}, Width: 80},
+		Want: []badges.Badge{jb(" ✓ done ", badges.RoleDone, 1)}},
+	{Name: "command waits for input", In: badges.Input{Command: "npm install", CommandState: session.AgentNeedsYou, Width: 80},
+		Want: []badges.Badge{b(" ◐ npm install needs you ", badges.RoleNeedsYou)}},
+	{Name: "narrow: a job drops its label", In: badges.Input{Agent: "codex", State: session.AgentIdle,
+		Jobs: [badges.MaxJobs]badges.Job{{State: session.AgentDone, Title: "build"}, {State: session.AgentWorking, Title: "tests"}}, Width: 38},
+		Want: []badges.Badge{b(" ○ codex idle ", badges.RoleIdle),
+			jb(" ✓ build done ", badges.RoleDone, 1), jb(" ● tests ", badges.RoleWorking, 2)}},
+	{Name: "narrow: a job drops to its dot", In: badges.Input{Agent: "codex", State: session.AgentIdle,
+		Jobs: [badges.MaxJobs]badges.Job{{State: session.AgentDone, Title: "build"}, {State: session.AgentWorking, Title: "tests"}}, Width: 36},
+		Want: []badges.Badge{b(" ○ codex idle ", badges.RoleIdle),
+			jb(" ✓ build done ", badges.RoleDone, 1), jb(" ● ", badges.RoleWorking, 2)}},
 	{Name: "toolbox", In: badges.Input{ContainerType: "toolbox", ContainerID: "fedora", Width: 80},
 		Want: []badges.Badge{b(" ⬡ fedora ", badges.RoleContainer)}},
 	{Name: "distrobox without a name", In: badges.Input{ContainerType: "distrobox", Width: 80},

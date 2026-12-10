@@ -160,7 +160,8 @@ func readExit(dir string) (int, bool) {
 	return code, err == nil
 }
 
-// FormatTook writes a job's duration for its last line: 14s, 2m 14s, 1h 3m.
+// FormatTook writes a job's duration for its last line and for bunk-gui's
+// peek: 14s, 2m 14s, 1h 3m.
 func FormatTook(d time.Duration) string {
 	d = d.Round(time.Second)
 	switch {

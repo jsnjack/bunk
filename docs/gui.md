@@ -548,12 +548,55 @@ panel gives the panes their width back.
   - The first job opens below its agent's pane with a third of its
     height, and later ones beside the last job pane, without moving the
     keyboard focus (`insertPane` with `focus` false). The job panes of
-    the row then share its width equally, and again when one closes
-    (`balanceJobs`). GTK scales a laid-out split's position with its
-    width, so each laid-out split gets its share of the width it has now;
-    a new split gets its share of the width it will have, and its ratio
-    again once laid out (`newPaned`). While the tab is zoomed, or its job
-    panes are hidden, a new job pane stays out of sight.
+    the row then share its width equally, and again when one closes or
+    shows (`balanceJobs`, `Tab.syncJobs`); a pane that waits to show
+    takes no share (`jobColumns`). GTK scales a laid-out split's position
+    with its width, so each laid-out split gets its share of the width it
+    has now; a new split gets its share of the width it will have, and
+    its ratio again once laid out (`newPaned`). While the tab is zoomed,
+    or its job panes are hidden, a new job pane stays out of sight.
+  - The `jobs` setting chooses when a job pane shows. The pane is in the
+    tree from the start, so the session, the size and the query replies
+    work as for any pane, but `Tab.outOfSight` keeps it hidden while it
+    waits to show (`jobPane.hidden`):
+    - `"panes"` (the default): the pane is `pending` until the command
+      has run for the reveal delay (2 s), then shows. A command that
+      succeeds sooner never shows, and its pane closes at once; one that
+      fails sooner shows at once.
+    - `"badges"`: the pane is a `ghost`. The agent's pane shows a badge
+      for it (`Tab.jobBadges`, `badges.Input.Jobs`): `● tests running`,
+      `◐ … needs you`, `✓ … done`, `✕ … failed`. A click on the badge
+      (`jobBadgeAt` in `mousePress`) opens the peek (`jobpeek.go`): a
+      popover with how the job goes and the last 12 lines of its screen,
+      read from the hidden pane's session every 500 ms, with Show pane
+      (`pinJob`, which also ends a zoom and shows hidden job panes) and,
+      once the job has ended, Close.
+    - The agent's pane shows a badge for each of its jobs that is out of
+      sight for any reason but a pending reveal: a ghost, hidden job
+      panes or a zoom. At most `badges.MaxJobs` (4), the newest.
+    - In both modes, a job that waits for input shows its pane
+      (`watchJobInput`): every 250 ms while jobs run, a command that has
+      been quiet for the quiet delay (1.5 s) and whose screen waits for
+      input (`jobWaits`: the alternate screen, or a visible cursor after
+      a prompt such as `? `, `: `, `] `, `> `, `) `, `$ `, `# `) counts as
+      `waiting`; its badges say needs you until it writes again or the
+      user types into it (`jobAnswered`). A progress line (`45%`,
+      `Building...`) and a hidden cursor do not count.
+    - A rerun that takes a shown pane's place shows at once.
+    - When an agent's pane closes, its jobs that wait to show show, since
+      their badges went with it.
+  - A pane whose command succeeded closes after the close delay (5 s)
+    (`closeJobLater`), whatever the mode, but not while the user is in
+    it (`jobInUse`): it has the focus or the pointer, is scrolled back,
+    holds a selection or is peeked at, or the tab is zoomed, since
+    closing a pane ends a zoom. It looks again after each further delay.
+    `closeJob` keeps a pane alone in its tab and puts the keyboard focus
+    back where it was, say in the document panel. A failed job's pane
+    stays until the user closes it or a later job takes its place.
+  - `--job-delays REVEAL,CLOSE,QUIET` (hidden, `2s,5s,1500ms`) sets the
+    three delays; 0 shows at once, never closes and never looks for
+    input. `TestGUIJobPanes` and `TestGUIJobPaneReuse` pass `0,0,0`, so
+    they see the layout without the timers.
   - A new job takes the place of a finished job pane of the same agent
     (`reusedJobPane`, `replaceJob`), so reruns do not pile up: the pane
     whose job ran the same argv in the same directory, whatever its
@@ -562,12 +605,13 @@ panel gives the panes their width back.
     running job, the tab's focused pane and its zoomed pane keep their
     place; with none to take, the job gets a pane of its own. The new
     pane goes into the old one's node, so the layout stays.
-  - The badge is the command mark's: `● TITLE running`, then
-    `✓ TITLE done` or `✕ TITLE failed`. When job-attach exits, the pane
-    stays with its output, a dim last line (`✓ done in 2m 14s`, `✕ exit
-    2 after 14s`) and no cursor, takes no input, and its job directory
-    goes. Closing a job pane while CMD runs only stops showing it; the
-    command goes on in the agent, and quit and close never ask about it.
+  - The badge is the command mark's: `● TITLE running`, `◐ TITLE needs
+    you` while it waits for input, then `✓ TITLE done` or `✕ TITLE
+    failed`. When job-attach exits, the pane keeps its output, a dim
+    last line (`✓ done in 2m 14s`, `✕ exit 2 after 14s`) and no cursor,
+    takes no input, and its job directory goes. Closing a job pane while
+    CMD runs only stops showing it; the command goes on in the agent, and
+    quit and close never ask about it.
   - `toggle_jobs` (no default key; "Hide job panes" in the main menu and
     the pane's menu while the tab has job panes) hides the tab's job panes
     together: each part of the tree that holds only job panes hides, with
@@ -582,6 +626,12 @@ panel gives the panes their width back.
     badges, hiding and a zoom. `TestGUIJobPaneReuse` checks which pane a
     new job takes, the equal widths, and Close finished job panes;
     `TestReusedJobPane` the choice of pane case by case.
+    `TestGUIJobTidy` checks that a quick success never shows, that a
+    longer job shows after the reveal delay and closes once the user
+    leaves it, and that a failure stays; `TestGUIJobBadges` the badge, the
+    peek, Show pane, a prompt that shows its pane, and Close.
+    `TestJobWaits`, `TestJobVisibility` and `TestLastLines` check the
+    rules case by case.
 
 ## Agent tabs
 

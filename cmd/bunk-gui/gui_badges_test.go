@@ -43,6 +43,9 @@ func TestBadgeParityGUI(t *testing.T) {
 			if in.Zoomed {
 				p.tab.zoom = p
 			}
+			if c.HasJobs() {
+				p.tab.root = ghostJobs(p, in.Jobs)
+			}
 			got := p.badgeInput()
 			if got != in {
 				t.Fatalf("badge input %+v, want %+v", got, in)
@@ -53,6 +56,24 @@ func TestBadgeParityGUI(t *testing.T) {
 			}
 		})
 	}
+}
+
+// ghostJobs is the tree of a tab with pane p and, below it, a ghost job
+// pane of p's for each job (jobs = "badges").
+func ghostJobs(p *Pane, jobs [badges.MaxJobs]badges.Job) *node {
+	root := &node{pane: p}
+	for i, j := range jobs {
+		if j.State == session.AgentNone {
+			continue
+		}
+		jp := &jobPane{owner: p, title: j.Title, seq: i + 1, ghost: true, waiting: j.State == session.AgentNeedsYou,
+			ended: j.State == session.AgentDone || j.State == session.AgentFailed}
+		if j.State == session.AgentFailed {
+			jp.exit = 1
+		}
+		root = &node{a: root, b: &node{pane: &Pane{tab: p.tab, job: jp}}}
+	}
+	return root
 }
 
 // testHome is the home directory of the tests, and of the bunk-gui they

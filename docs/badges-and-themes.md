@@ -41,7 +41,11 @@ the code.
     The theme oracle predates it and skips its role.
   - Add a badge in `internal/badges`, never in one front end, and add a case
     to `badgetest.Cases`. `TestBadgeParityTUI` and `TestBadgeParityGUI` both
-    draw every case, so the front ends cannot drift apart.
+    draw every case, so the front ends cannot drift apart. The one
+    exception is job badges (`Input.Jobs`, one per job an agent runs with
+    `bunk-gui run` that shows no pane): bunk's TUI runs no jobs, so its
+    parity test skips the cases that have them (`Case.HasJobs`). They use
+    the command mark's roles, which both front ends draw.
   - bunk-gui draws the badges as GtkInscriptions in the terminal font, over
     the pane's texture. A badge change draws no pane frame. The row syncs
     after each frame and on status, passthrough, zoom, find and flash events.

@@ -1,6 +1,14 @@
 package main
 
-import "testing"
+import (
+	"fmt"
+	"slices"
+	"testing"
+	"time"
+
+	"bunk/internal/badges"
+	"bunk/internal/vt10x"
+)
 
 // TestReusedJobPane: a new job takes the pane of a finished job that ran
 // the same command; once its agent has maxJobPanes job panes, the oldest
@@ -66,5 +74,132 @@ func TestReusedJobPane(t *testing.T) {
 				t.Errorf("pane %d's, want %d", got.id, c.want)
 			}
 		})
+	}
+}
+
+// TestParseJobDelays: --job-delays takes three durations; 0 turns one off.
+func TestParseJobDelays(t *testing.T) {
+	d, err := parseJobDelays(defaultJobDelays)
+	if err != nil || d != (jobDelays{2 * time.Second, 5 * time.Second, 1500 * time.Millisecond}) {
+		t.Errorf("default: %+v, %v", d, err)
+	}
+	if d, err := parseJobDelays("0, 0,0"); err != nil || d != (jobDelays{}) {
+		t.Errorf("zeros: %+v, %v", d, err)
+	}
+	for _, bad := range []string{"", "1s,2s", "1s,2s,3s,4s", "1s,-2s,3s", "1s,x,3s"} {
+		if _, err := parseJobDelays(bad); err == nil {
+			t.Errorf("%q: no error", bad)
+		}
+	}
+}
+
+// TestJobWaits: a quiet command waits for input when its cursor shows
+// after a prompt on its line, or it runs on the alternate screen; not
+// after a progress line, at the start of a line, or with the cursor
+// hidden.
+func TestJobWaits(t *testing.T) {
+	for _, c := range []struct {
+		name, out string
+		want      bool
+	}{
+		{"question", "Building\r\nProceed with install? ", true},
+		{"y/N", "Continue [y/N] ", true},
+		{"password", "Password:", true},
+		{"choice", "(yes/no) ", true},
+		{"shell prompt", "$ ", true},
+		{"arrow", "> ", true},
+		{"full screen", "\x1b[?1049hmenu", true},
+		{"output ended its line", "ok  bunk/internal/jobs 0.4s\r\n", false},
+		{"progress", "Downloading 45%", false},
+		{"dots", "Building...", false},
+		{"redrawn progress", "\r[=====>   ] 60%", false},
+		{"cursor hidden", "\x1b[?25lSelect: ", false},
+		{"nothing", "", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			term := vt10x.New(vt10x.WithSize(40, 5))
+			if _, err := term.Write([]byte(c.out)); err != nil {
+				t.Fatal(err)
+			}
+			if got := jobWaits(term); got != c.want {
+				t.Errorf("jobWaits after %q = %v, want %v", c.out, got, c.want)
+			}
+		})
+	}
+}
+
+// TestLastLines: the peek shows the last lines before the blank ones at
+// the end, each cut to its width with an ellipsis.
+func TestLastLines(t *testing.T) {
+	rows := []string{"one", "two", "three", "", "four is long", "", ""}
+	got := lastLines(rows, 3, 8)
+	want := []string{"three", "", "four is…"}
+	if !slices.Equal(got, want) {
+		t.Errorf("lastLines = %q, want %q", got, want)
+	}
+	if got := lastLines([]string{"", ""}, 3, 8); len(got) != 0 {
+		t.Errorf("blank screen: %q", got)
+	}
+	if got := lastLines([]string{"完了しました"}, 1, 7); got[0] != "完了し…" {
+		t.Errorf("wide: %q", got)
+	}
+}
+
+// TestJobVisibility: job panes that wait to show, or that the user hid,
+// are out of sight, take no width in their row and, except one about to
+// show, are badges on their agent's pane, the newest badges.MaxJobs.
+func TestJobVisibility(t *testing.T) {
+	tab := &Tab{}
+	agent := &Pane{id: 0, tab: tab}
+	mk := func(id int, j jobPane) *Pane {
+		j.owner, j.seq, j.title = agent, id, fmt.Sprint("job", id)
+		return &Pane{id: id, tab: tab, job: &j}
+	}
+	pending, ghost, shown := mk(1, jobPane{pending: true}), mk(2, jobPane{ghost: true}), mk(3, jobPane{})
+	row := &node{a: &node{pane: pending}, b: &node{a: &node{pane: ghost}, b: &node{pane: shown}}}
+	tab.root = &node{a: &node{pane: agent}, b: row}
+	if !tab.outOfSight(row.a) || !tab.outOfSight(row.b.a) || tab.outOfSight(row.b) || tab.outOfSight(row) {
+		t.Error("out of sight: want the pending and the ghost job, not the row")
+	}
+	if n := jobColumns(row); n != 1 {
+		t.Errorf("columns %d, want 1: only the shown job", n)
+	}
+	ids := func(ps []*Pane) []int {
+		var out []int
+		for _, p := range ps {
+			out = append(out, p.id)
+		}
+		return out
+	}
+	if got := ids(tab.jobBadges(agent)); !slices.Equal(got, []int{2}) {
+		t.Errorf("badges %v, want the ghost job", got)
+	}
+	tab.jobsHidden = true
+	if !tab.outOfSight(row) {
+		t.Error("hidden job panes: the row is out of sight")
+	}
+	if got := ids(tab.jobBadges(agent)); !slices.Equal(got, []int{2, 3}) {
+		t.Errorf("badges while hidden %v, want 2 and 3, not the pending job", got)
+	}
+	tab.jobsHidden = false
+	var more []*Pane
+	for i := 4; i < 4+badges.MaxJobs; i++ {
+		more = append(more, mk(i, jobPane{ghost: true}))
+	}
+	for _, p := range more {
+		row = &node{a: row, b: &node{pane: p}}
+	}
+	tab.root = &node{a: &node{pane: agent}, b: row}
+	if got := ids(tab.jobBadges(agent)); !slices.Equal(got, []int{4, 5, 6, 7}) {
+		t.Errorf("badges %v, want the newest %d", got, badges.MaxJobs)
+	}
+	// The tree's order is not the order the jobs opened in.
+	tree := &node{pane: agent}
+	for _, id := range []int{9, 3, 7, 1, 5, 8} {
+		tree = &node{a: tree, b: &node{pane: mk(id, jobPane{ghost: true})}}
+	}
+	tab.root = tree
+	if got := ids(tab.jobBadges(agent)); !slices.Equal(got, []int{5, 7, 8, 9}) {
+		t.Errorf("badges %v, want 5 7 8 9: the newest, oldest first", got)
 	}
 }

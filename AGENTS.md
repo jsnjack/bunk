@@ -228,6 +228,9 @@ bunk-gui ([docs/gui.md](docs/gui.md)):
   its pane, without the focus (`jobpane.go`, `internal/jobs`). The two
   sides meet through files in a private directory under /tmp, because
   Codex's sandbox refuses Unix sockets; without one CMD runs directly.
+  The pane shows after 2 s and closes 5 s after a success; with
+  `jobs = "badges"` the job is a badge on the agent's pane with a peek.
+  Either way a job that waits for input shows its pane.
 - `bunk-gui tab` lets an agent ask for tabs that run commands in their own
   directories (`agenttabs.go`, `internal/jobs/tabs.go`), through request
   files beside the jobs. They run outside the agent's sandbox, so they
@@ -305,8 +308,9 @@ Agents ([docs/agent-internals.md](docs/agent-internals.md)):
 - Only `-d` and `-c` have short forms (plus cobra's `-h`); every other flag
   is long-form. bunk-gui's test flags (`--do`, `--report`, `--verify`,
   `--wait-focus`, `--alloc-probe`, `--dump`, `--dump-size`,
-  `--maximize-after`, `--agent-home`) and the flags of windows it starts
-  itself (`--restore`, `--offer-restore`) are hidden from `--help`.
+  `--maximize-after`, `--agent-home`, `--job-delays`) and the flags of
+  windows it starts itself (`--restore`, `--offer-restore`) are hidden
+  from `--help`.
 - In bunk-gui, finish a D-Bus call with `callFinish` (`desknotify.go`), not
   gotk4's `DBusConnection.CallFinish`. gotk4 (v0.4.1, and still
   v0.4.2-0.20261031093702-169e0f82bca8) sets a finalizer on the NULL reply

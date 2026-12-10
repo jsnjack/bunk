@@ -17,7 +17,7 @@ func TestGUIJobPanes(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "bunk-gui", "jobs")
 	g := runGUI(t, scenario{
 		cost: 2,
-		args: []string{"--size", "100x30"},
+		args: []string{"--size", "100x30", "--job-delays", "0,0,0"}, // shown at once, kept
 		env:  []string{"BUNK_GUI_JOBS_DIR=" + root, "BUNK_GUI_BIN=" + guiBinary(t)},
 		script: []string{
 			"wait tabs.#=1 focused.line=$",
@@ -88,7 +88,7 @@ func TestGUIJobPaneReuse(t *testing.T) {
 	held := ` -- sh -c 'until [ -e "$STOP" ]; do sleep 0.1; done; echo held'`
 	g := runGUI(t, scenario{
 		cost: 2,
-		args: []string{"--size", "120x30"},
+		args: []string{"--size", "120x30", "--job-delays", "0,0,0"}, // shown at once, kept
 		env:  []string{"BUNK_GUI_JOBS_DIR=" + root, "BUNK_GUI_BIN=" + guiBinary(t), "STOP=" + filepath.Join(dir, "stop")},
 		script: []string{
 			"wait tabs.#=1 focused.line=$",
@@ -159,5 +159,119 @@ func TestGUIJobPaneReuse(t *testing.T) {
 	}
 	if entries, err := os.ReadDir(root); err != nil || len(entries) != 0 {
 		t.Errorf("job root after the run: %d entries, %v", len(entries), err)
+	}
+}
+
+// TestGUIJobTidy: with jobs = "panes", the default, a job pane shows only
+// once its command has run for the reveal delay, so a command that
+// succeeds sooner never shows, and it closes the close delay after its
+// command succeeds, but not while it has the focus. A failure shows at
+// once and stays.
+func TestGUIJobTidy(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join(t.TempDir(), "bunk-gui", "jobs")
+	run := `"$BUNK_GUI_BIN" run --title `
+	runGUI(t, scenario{
+		cost: 2,
+		args: []string{"--size", "100x30", "--job-delays", "1s,1s,300ms"},
+		env:  []string{"BUNK_GUI_JOBS_DIR=" + root, "BUNK_GUI_BIN=" + guiBinary(t)},
+		script: []string{
+			"wait tabs.#=1 focused.line=$",
+			// A command that succeeds within the reveal delay never shows.
+			"type " + run + `quick -- sh -c 'sleep 0.4; echo quick'; echo "quick-exit-$?"\r`,
+			"wait pane.1.job.pending=true pane.1.visible=false pane.0.badge_row!~quick",
+			"wait pane.0.screen~quick-exit-0 tab.1.panes.#=1",
+			// A longer one shows after it, below the agent, without the focus.
+			"type " + run + `slow -- sh -c 'sleep 2; echo slow'; echo "slow-exit-$?"\r`,
+			"wait pane.2.job.pending=true pane.2.visible=false",
+			"wait pane.2.job.pending=false pane.2.visible=true pane.2.job.state=running focused_pane=0",
+			// It stays while the user is in it, and closes once they leave.
+			"focus down",
+			"wait focused_pane=2 pane.2.job.state=done pane.0.screen~slow-exit-0",
+			"sleep 1500ms",
+			"wait tab.1.panes.#=2 pane.2.visible=true",
+			"focus up",
+			"wait focused_pane=0 tab.1.panes.#=1",
+			// A failure shows at once and stays.
+			"type " + run + `bad -- sh -c 'echo oops; exit 4'; echo "bad-exit-$?"\r`,
+			"wait pane.3.job.state=failed pane.3.visible=true pane.0.screen~bad-exit-4 focused_pane=0",
+			"sleep 1500ms",
+			"wait tab.1.panes.#=2 pane.3.visible=true",
+			"quit",
+		},
+	})
+	if entries, err := os.ReadDir(root); err != nil || len(entries) != 0 {
+		t.Errorf("job root after the run: %d entries, %v", len(entries), err)
+	}
+}
+
+// TestGUIJobBadges: with jobs = "badges", a job is a badge on its agent's
+// pane; a click on it peeks at the job's last lines, and Show pane opens
+// the job pane. A job that waits for input shows its pane by itself. A
+// success closes the job, a failure stays as a badge until the peek
+// closes it.
+func TestGUIJobBadges(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	root := filepath.Join(dir, "bunk-gui", "jobs")
+	run := `"$BUNK_GUI_BIN" run --title `
+	g := runGUI(t, scenario{
+		cost:   2,
+		config: "jobs = \"badges\"\n",
+		args:   []string{"--size", "100x30", "--job-delays", "1s,1s,300ms"},
+		env:    []string{"BUNK_GUI_JOBS_DIR=" + root, "BUNK_GUI_BIN=" + guiBinary(t), "STOP=" + filepath.Join(dir, "stop")},
+		script: []string{
+			"wait tabs.#=1 focused.line=$",
+			"type " + run + `held -- sh -c 'echo held-line; until [ -e "$STOP" ]; do sleep 0.1; done' &\r`,
+			// The agent gets the job's output as text, past its prompt.
+			`wait pane.1.job.ghost=true pane.1.visible=false pane.0.badge_row~"held running" pane.0.screen~held-line`,
+			"sleep 1500ms",
+			"wait pane.1.visible=false",
+			"snap ghost",
+			// The peek shows how it goes; Show pane opens its pane.
+			"click-job-badge 1",
+			`wait job_peek.job=1 job_peek.head~"held · running" job_peek.text~held-line job_peek.close=false`,
+			"peek-button Show pane",
+			"wait job_peek=null pane.1.visible=true pane.1.job.ghost=false pane.0.badge_row!~held focused_pane=0",
+			`type touch "$STOP"\r`,
+			"wait pane.1.job.state=done",
+			"wait tab.1.panes.#=1",
+			// A job that waits for input shows its pane by itself.
+			"type " + run + `ask -- sh -c 'printf "Proceed? [y/N] "; read a; echo "got-$a"'\r`,
+			`wait pane.2.job.waiting=true pane.2.visible=true pane.2.badge_row~"ask needs you" focused_pane=0`,
+			"focus down",
+			`type y\r`,
+			"wait pane.2.job.waiting=false pane.2.job.state=done pane.0.screen~got-y",
+			"focus up",
+			"wait focused_pane=0 tab.1.panes.#=1",
+			// A failure stays a badge; the peek closes it.
+			"type " + run + `bad -- sh -c 'echo oops; exit 4'\r`,
+			`wait pane.3.job.state=failed pane.3.visible=false pane.0.badge_row~"bad failed" focused.line=$`,
+			"sleep 1500ms",
+			"wait tab.1.panes.#=2",
+			"click-job-badge 1",
+			`wait job_peek.job=3 job_peek.head~"exit 4" job_peek.text~oops job_peek.close=true`,
+			"peek-button Close",
+			"wait job_peek=null tab.1.panes.#=1 pane.0.badge_row!~bad",
+			"quit",
+		},
+	})
+	ghost := g.snap("ghost")
+	for _, p := range ghost.Panes {
+		if p.ID != 0 {
+			continue
+		}
+		var job *badgeReport
+		for i := range p.Badges {
+			if p.Badges[i].Job == 1 {
+				job = &p.Badges[i]
+			}
+		}
+		if job == nil || job.Role != "agent-working" {
+			t.Errorf("agent pane's badges %+v: want a working job badge", p.Badges)
+		}
+	}
+	if tr := treeString(ghost.Tree); tr != "v(0,1)" {
+		t.Errorf("tree %s: want the ghost job below its agent", tr)
 	}
 }
