@@ -388,6 +388,9 @@ type prefsReport struct {
 	HooksHint   bool          `json:"hooks_hint"`
 	PresentAuto bool          `json:"present_auto"`
 	Jobs        string        `json:"jobs"` // the jobs choice: panes or badges
+	// Cut lists the labels on the page shown that end in an ellipsis
+	// because their row is too narrow for them.
+	Cut []string `json:"cut"`
 }
 
 type findReport struct {
@@ -743,6 +746,12 @@ func (a *App) snapshot(label string) *uiSnapshot {
 		pr.Hooks, pr.Skills, pr.SetupNote = w.hooksShown(), w.skillsShown(), w.setup.note.Text()
 		pr.HooksHint, pr.PresentAuto = w.hooksHint.Active(), w.presentAuto.Active()
 		pr.Jobs = w.jobs.ActiveName()
+		pr.Cut = []string{}
+		walkWidgets(w.dlg, func(c *gtk.Widget) {
+			if l, ok := c.Cast().(*gtk.Label); ok && l.Mapped() && l.Layout().IsEllipsized() {
+				pr.Cut = append(pr.Cut, l.Label())
+			}
+		})
 		s.Prefs = pr
 	}
 	s.Restore = a.restoreReport()

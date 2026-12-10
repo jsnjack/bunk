@@ -45,6 +45,7 @@ func TestGUIHooksPrefs(t *testing.T) {
 			"ptr-at pref hooks-hint", "ptr-click",
 			"wait prefs.hooks_hint=false run.reloads>=1",
 			"pref-scroll jobs-badges",
+			"snap behaviour",
 			"ptr-at pref jobs-badges", "ptr-click",
 			"wait prefs.jobs=badges settings.jobs=badges",
 			"dialog-close",
@@ -52,6 +53,9 @@ func TestGUIHooksPrefs(t *testing.T) {
 			"quit",
 		},
 	})
+	if cut := g.snap("behaviour").Prefs.Cut; len(cut) > 0 {
+		t.Errorf("Agents page cuts %q short", cut)
+	}
 	before := g.snap("before").Prefs
 	if before == nil || !before.HooksHint || before.Jobs != "panes" {
 		t.Fatalf("preferences opened with %+v", before)

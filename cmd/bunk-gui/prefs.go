@@ -588,7 +588,13 @@ func (w *prefsWindow) toggleRowWithRow(g *adw.PreferencesGroup, title, subtitle,
 	r.AddSuffix(tg)
 	g.Add(r)
 	for _, c := range choices {
-		w.controls[c.control] = labelIn(tg, c.label)
+		l := labelIn(tg, c.label)
+		// A toggle's label ellipsizes, so a long subtitle would cut it to
+		// its first letter; the subtitle wraps instead.
+		if l, ok := l.(*gtk.Label); ok {
+			l.SetEllipsize(pango.EllipsizeNone)
+		}
+		w.controls[c.control] = l
 	}
 	return tg, r
 }

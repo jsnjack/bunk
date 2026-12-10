@@ -130,6 +130,9 @@ scripts = ["goose/cli.py"]
 		!slices.Equal(p.Agents, [][3]string{{"aider", "aider", ""}, {"goose", "goose", "goose/cli.py"}}) {
 		t.Fatalf("Ctrl+, opened %+v", open.Prefs)
 	}
+	if len(open.Prefs.Cut) > 0 {
+		t.Errorf("General page cuts %q short", open.Prefs.Cut)
+	}
 	if s := g.snap("bar"); s.Layout != "bar" || s.Prefs.RailSensitive || !g.snap("open").Prefs.RailSensitive {
 		t.Errorf("Tabs on top: layout %q, rail rows usable %v, before %v", s.Layout, s.Prefs.RailSensitive, g.snap("open").Prefs.RailSensitive)
 	}
