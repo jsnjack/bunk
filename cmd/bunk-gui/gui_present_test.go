@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -1393,5 +1394,60 @@ func TestGUIPresentExport(t *testing.T) {
 	page, err := os.ReadFile(filepath.Join(g.dir, "shared", "report.html"))
 	if err != nil || !bytes.Contains(page, []byte(`<meta name="bunk-export">`)) {
 		t.Errorf("shared/report.html: %v, %.200q", err, page)
+	}
+}
+
+// TestGUIPresentSuspend: a panel out of sight, in a hidden tab or closed,
+// ends its page's web process after --panel-suspend. Shown again, the page
+// loads where the reader left it: scrolled, a section open, a field
+// filled. An edit of its file meanwhile neither wakes it nor goes unseen:
+// the page loads the new version and lists what changed.
+func TestGUIPresentSuspend(t *testing.T) {
+	t.Parallel()
+	g := runGUI(t, scenario{
+		cost: 2,
+		args: []string{"--size", "100x30", "--panel-suspend", "1s"},
+		files: map[string]string{
+			"page.html": `<!doctype html><html><head><title>Long</title></head><body>
+<h2 id="first">First</h2>
+<details id="more"><summary>More</summary><p>Inside</p></details>
+<input id="note" name="note">
+<div style="height:5000px"></div>
+<h2 id="second">Second</h2><p>End</p>
+</body></html>
+`,
+		},
+		script: []string{
+			"wait focused.line=$",
+			"present page.html",
+			"wait tab.1.panel.open=true tab.1.panel.docs.0.loaded=true res.web_processes=1",
+			"present-wait document.readyState === 'complete'",
+			"present-eval document.getElementById('more').open = true; document.getElementById('note').value = 'kept'; window.scrollTo(0, 1200); String(window.scrollY)",
+			"wait tab.1.panel.eval=1200",
+			// A hidden tab: the page ends, and an edit leaves it down.
+			"new-tab",
+			"wait tabs.#=2 selected_tab=2",
+			"wait tab.1.panel.suspended=true tab.1.panel.docs.0.loaded=false res.web_processes=0 timeout=10s",
+			"run echo '<h2 id=added>Added</h2>' >> page.html",
+			"sleep 1s", // past the reload delay
+			"wait tab.1.panel.suspended=true res.web_processes=0",
+			"select-tab 1",
+			"wait selected_tab=1 tab.1.panel.suspended=false tab.1.panel.docs.0.loaded=true res.web_processes=1",
+			"present-wait window.scrollY === 1200 && document.getElementById('note').value === 'kept' && document.getElementById('more').open && !!document.getElementById('added')",
+			"wait tab.1.panel.docs.0.changes.#=1",
+			"snap resumed",
+			// A closed panel in the tab shown.
+			"present-toggle",
+			"wait tab.1.panel.open=false tab.1.panel.suspended=true res.web_processes=0 timeout=10s",
+			"present-toggle",
+			"wait tab.1.panel.open=true tab.1.panel.suspended=false tab.1.panel.docs.0.loaded=true res.web_processes=1",
+			"present-wait window.scrollY === 1200",
+			"quit",
+		},
+	})
+	d := g.snap("resumed").Tabs[0].Panel.Docs[0]
+	if d.Crashed || d.Reloads != 1 || !slices.Equal(d.Changes, []string{"new Added"}) {
+		t.Errorf("resumed after an edit: crashed %v, reloads %d, changes %q; want no crash, 1 reload, [new Added]",
+			d.Crashed, d.Reloads, d.Changes)
 	}
 }

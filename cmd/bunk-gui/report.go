@@ -85,6 +85,7 @@ type markReport struct {
 	// HiddenFrames counts the frames no pane shows: render textures of
 	// panes not on screen, and textures waiting for GTK to let go.
 	HiddenFrames int `json:"hidden_frames"`
+	WebProcesses int `json:"web_processes"` // WebKit web processes of the document panels
 }
 
 type latReport struct {
@@ -1057,7 +1058,7 @@ func (a *App) addMark(name string) markReport {
 	m.Mallocs = ms.Mallocs
 	r := a.resources()
 	m.FDs, m.Goroutines, m.Children, m.Zombies = r.FDs, r.Goroutines, r.Children, r.Zombies
-	m.Panes, m.Textures, m.HiddenFrames = r.Panes, r.Textures, r.HiddenFrames
+	m.Panes, m.Textures, m.HiddenFrames, m.WebProcesses = r.Panes, r.Textures, r.HiddenFrames, r.WebProcesses
 	a.rep.Marks = append(a.rep.Marks, m)
 	return m
 }

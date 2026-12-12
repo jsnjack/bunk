@@ -146,6 +146,10 @@ type panel struct {
 	committed string
 	// picking: the drop-down is being rebuilt; its selection signal is ours.
 	picking bool
+	// suspended: the page's web process was ended while the panel was out
+	// of sight (suspendLater); the page loads again when it shows.
+	suspended    bool
+	suspendTimer coreglib.SourceHandle
 
 	overlay *gtk.Overlay
 	compose *composeBox
@@ -253,6 +257,8 @@ func (a *App) newPanel(t *Tab) *panel {
 	pn.view.widget.SetHExpand(true)
 	pn.view.widget.SetVExpand(true)
 	pn.view.setBackground(a.theme.Background.Hex())
+	pn.view.widget.ConnectUnmap(pn.suspendLater)
+	pn.view.widget.ConnectMap(pn.resume)
 	pn.overlay = gtk.NewOverlay()
 	pn.overlay.SetChild(pn.view.widget)
 
@@ -1077,7 +1083,9 @@ func (v *webView) notServed(raw string, err error) {
 // load starts loading uri in the view.
 func (pn *panel) load(uri string) {
 	pn.committed = ""
+	pn.suspended = false // the load starts a web process
 	pn.view.load(uri)
+	pn.suspendLater() // a page that loads out of sight
 }
 
 // loaded runs when the view finished loading a page: the shown document's,
@@ -1131,6 +1139,9 @@ func (pn *panel) failed(uri, msg string) {
 // its file changes or the user shows it again.
 func (pn *panel) crashed() {
 	d := pn.cur
+	if pn.suspended {
+		return // suspend ended it
+	}
 	slog.Info("present: the web process ended", "doc", d != nil && d.crashed)
 	if d == nil {
 		return
@@ -1227,6 +1238,7 @@ func (pn *panel) drop(d *panelDoc) {
 
 // close releases the panel with its tab.
 func (pn *panel) close() {
+	pn.cancelSuspend()
 	for len(pn.docs) > 0 {
 		pn.drop(pn.docs[0])
 	}
@@ -1662,6 +1674,9 @@ func luminance(rgb uint32) float64 {
 // themeChanged restyles the shown document after a theme change.
 func (pn *panel) themeChanged() {
 	pn.view.setBackground(pn.app.theme.Background.Hex())
+	if pn.suspended {
+		return // it loads with the new colours when it shows
+	}
 	// Every page but a PDF has the theme's colours.
 	if d := pn.cur; d != nil && d.kind != present.KindPDF {
 		pn.view.eval("String(window.scrollY)", true, func(v string, err error) {
@@ -1692,6 +1707,9 @@ type panelReport struct {
 	Zoom    int              `json:"zoom"`           // the pages' scale in percent
 	Find    *panelFindReport `json:"find,omitempty"` // the find bar while it is open
 	Home    bool             `json:"home"`           // the Documents page is shown
+	// Suspended: the page's web process ended while the panel was out of
+	// sight; it loads again when the panel shows.
+	Suspended bool `json:"suspended"`
 }
 
 type panelFindReport struct {
@@ -1726,7 +1744,7 @@ func (a *App) panelReport(g winGeom, t *Tab) *panelReport {
 		return nil
 	}
 	r := &panelReport{Open: pn.open, Current: -1, Status: pn.status.Text(), Sent: pn.sent, Eval: pn.eval, Docs: []docReport{}, Back: pn.backBtn.Sensitive(), Zoom: pn.zoomPercent(), Unseen: pn.unseen, Checked: pn.checked, Focus: pn.focusMode, Home: pn.home,
-		Review: []reviewReport{}}
+		Suspended: pn.suspended, Review: []reviewReport{}}
 	for _, it := range pn.review {
 		r.Review = append(r.Review, reviewReport{Doc: it.doc.path, Section: it.section, Quote: it.quote, Comment: it.comment})
 	}

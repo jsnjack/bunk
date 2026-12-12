@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -166,5 +167,36 @@ func TestParseStat(t *testing.T) {
 				t.Fatalf("parseStat(%q) = %d, %+v, %v", tt.stat, ppid, p, ok)
 			}
 		})
+	}
+}
+
+// Descendants finds a grandchild, which Children leaves out.
+func TestDescendants(t *testing.T) {
+	cmd := exec.Command("sh", "-c", "sleep 30 & echo $!; wait")
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	}()
+	var grandchild int
+	if _, err := fmt.Fscan(out, &grandchild); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = syscall.Kill(grandchild, syscall.SIGKILL) }()
+	all := Descendants()
+	if p, ok := all[grandchild]; !ok || p.Comm != "sleep" {
+		t.Errorf("Descendants() = %v, want sleep %d below sh %d", all, grandchild, cmd.Process.Pid)
+	}
+	if _, ok := all[cmd.Process.Pid]; !ok {
+		t.Errorf("Descendants() leaves out the child %d", cmd.Process.Pid)
+	}
+	if _, ok := Children()[grandchild]; ok {
+		t.Errorf("Children() lists the grandchild %d", grandchild)
 	}
 }

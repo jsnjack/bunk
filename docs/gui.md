@@ -452,7 +452,20 @@ panel gives the panes their width back.
   change events and clicks the tabs, so the page's scripts follow. Elements
   match by id, a control by name and value, else by place.
 - Closing a tab ends its view's web process (`closeWebView`); `--report`
-  counts the live views (`run.web_views`).
+  counts the live views (`run.web_views`) and the web processes running
+  (`res.web_processes`).
+- A panel out of sight, in a hidden tab or closed, ends its page's web
+  process after `--panel-suspend` (5 minutes; `panelsuspend.go`). Each page
+  holds 40 to 150 MB and as much again in GPU buffers, which an integrated
+  GPU takes from the same memory. The view's unmap, and any load out of
+  sight, start the wait; its map ends it. `suspend` keeps the reader's place
+  as `leave` does (the scroll position, `SaveStateScript`) and the sections
+  (`saveSections`), waits while the page loads or a check waits for its
+  problems, and marks the document not loaded, so `present`, `toggle` and
+  `reload` treat it as a document not shown yet. `crashed` ignores the end it
+  asked for. `resume` shows the document again; when its file changed
+  meanwhile, the load compares sections as a reload would
+  (`TestGUIPresentSuspend`).
 - "Ask the agent" (the header button, or the context menu on selected
   text) reads the selection and its heading in an isolated script world
   (`present.SelectionScript`), which page scripts cannot change. The

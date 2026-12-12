@@ -335,7 +335,9 @@ func (v *webView) load(uri string) {
 	C.bp_load_uri(C.uintptr_t(v.ptr), cs)
 }
 
-// kill ends the web process as a crash would (--do present-kill).
+// kill ends the view's web process; its next load starts another. The
+// panel suspends a page out of sight this way (panel.suspend), and
+// --do present-kill crashes one.
 func (v *webView) kill() {
 	if v.ptr != 0 {
 		C.bp_view_kill(C.uintptr_t(v.ptr))

@@ -662,6 +662,12 @@ func (a *App) resources() markReport {
 			}
 		}
 	}
+	for _, p := range leakcheck.Descendants() {
+		// comm holds 15 bytes: WebKitWebProcess, cut short.
+		if p.State != 'Z' && p.Comm == "WebKitWebProces" {
+			m.WebProcesses++
+		}
+	}
 	return m
 }
 

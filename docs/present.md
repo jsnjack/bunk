@@ -82,6 +82,11 @@ stays while the window resizes.
   reloads for any image beside it and for the scripts, styles, fonts and
   media there, not for other files, which change all the time in a
   directory such as `/tmp`. A preview reloads when its file changes.
+- A panel you have not seen for five minutes, in another tab or hidden,
+  ends its page to free memory. When you show it again, the page loads
+  where you left it: scrolled to the same place, with the sections you
+  opened, the tab you chose and what you typed. If the file changed
+  meanwhile, the panel lists what changed.
 - A page whose web process ends, as when it uses up its memory, loads
   again once. If it ends it again, the status line says so, and it stays
   down until its file changes or you show it again.

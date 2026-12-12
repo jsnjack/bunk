@@ -48,6 +48,9 @@ type config struct {
 	// waiting for input (jobpane.go); delays holds it parsed.
 	jobDelays string
 	delays    jobDelays
+	// panelSuspend is --panel-suspend: how long a document panel stays out
+	// of sight before its page's web process ends (panel.suspendLater).
+	panelSuspend time.Duration
 	// restoreID is the snapshot to open (--restore); offerRestore shows
 	// the banner for snapshots no window holds (restore.go).
 	restoreID    string
@@ -66,7 +69,7 @@ var (
 
 // testFlags only serve the window tests, other automated runs and the
 // windows bunk-gui starts itself, so --help leaves them out.
-var testFlags = []string{"restore", "offer-restore", "do", "report", "verify", "wait-focus", "alloc-probe", "dump", "dump-size", "maximize-after", "agent-home", "job-delays"}
+var testFlags = []string{"restore", "offer-restore", "do", "report", "verify", "wait-focus", "alloc-probe", "dump", "dump-size", "maximize-after", "agent-home", "job-delays", "panel-suspend"}
 
 func init() {
 	pf := rootCmd.PersistentFlags()
@@ -98,6 +101,7 @@ func init() {
 	f.StringVar(&opts.script, "do", "", "run test `ACTIONS` on the main thread, e.g. '1s scroll 10; 2s dump x.png' (see script.go)")
 	f.StringVar(&opts.report, "report", "", "on exit, write a JSON record of the run (state snapshots, marks, latencies) to `FILE`")
 	f.StringVar(&opts.jobDelays, "job-delays", defaultJobDelays, "job panes: show after `REVEAL,CLOSE,QUIET` (Go durations; 0 shows at once, never closes, never asks)")
+	f.DurationVar(&opts.panelSuspend, "panel-suspend", defaultPanelSuspend, "end the page of a document panel out of sight this long; it loads again when shown (0: never)")
 	f.StringVar(&opts.agentHome, "agent-home", "", "read the agents' hook configuration under `DIR`, not the home directory")
 	f.BoolVar(&opts.verify, "verify", false, "on exit, check texel:pixel mapping through GSK")
 	f.BoolVar(&opts.waitFocus, "wait-focus", false, "headless tests: give the compositor a keyboard, wait for keyboard focus, then start --do")

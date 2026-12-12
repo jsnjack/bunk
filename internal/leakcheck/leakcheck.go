@@ -98,12 +98,47 @@ func FDs() map[int]string {
 
 // Children lists the processes whose parent is this process.
 func Children() map[int]Proc {
+	self := os.Getpid()
+	kids := map[int]Proc{}
+	for pid, e := range processes() {
+		if e.ppid == self {
+			kids[pid] = e.Proc
+		}
+	}
+	return kids
+}
+
+// Descendants lists the processes below this one: its children, theirs,
+// and so on.
+func Descendants() map[int]Proc {
+	all := processes()
+	below := map[int][]int{}
+	for pid, e := range all {
+		below[e.ppid] = append(below[e.ppid], pid)
+	}
+	found := map[int]Proc{}
+	queue := below[os.Getpid()]
+	for len(queue) > 0 {
+		pid := queue[0]
+		queue = queue[1:]
+		found[pid] = all[pid].Proc
+		queue = append(queue, below[pid]...)
+	}
+	return found
+}
+
+type procEntry struct {
+	Proc
+	ppid int
+}
+
+// processes reads every process's state, name and parent from /proc.
+func processes() map[int]procEntry {
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
 		return nil
 	}
-	self := os.Getpid()
-	kids := map[int]Proc{}
+	all := map[int]procEntry{}
 	for _, e := range entries {
 		pid, err := strconv.Atoi(e.Name())
 		if err != nil {
@@ -113,12 +148,11 @@ func Children() map[int]Proc {
 		if err != nil {
 			continue // exited while we looked
 		}
-		ppid, p, ok := parseStat(data)
-		if ok && ppid == self {
-			kids[pid] = p
+		if ppid, p, ok := parseStat(data); ok {
+			all[pid] = procEntry{p, ppid}
 		}
 	}
-	return kids
+	return all
 }
 
 // parseStat reads the state and parent PID from /proc/<pid>/stat. The
