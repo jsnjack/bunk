@@ -259,7 +259,7 @@ func (p *Pane) realized() {
 
 // unrealize frees GL objects the view still owns.
 func (p *Pane) unrealize() {
-	p.freeSlots(true)
+	p.freeSlots()
 	if p.r != nil {
 		p.r.Delete()
 		p.r = nil
@@ -267,9 +267,10 @@ func (p *Pane) unrealize() {
 }
 
 // unmapped runs when the view is hidden (another tab selected): free the
-// render textures GTK no longer holds.
+// render textures. GTK still holds the last frame for a while; keeping it
+// for reuse left every hidden tab a texture the size of its pane.
 func (p *Pane) unmapped() {
-	p.freeSlots(false)
+	p.freeSlots()
 	if p.r != nil {
 		p.r.fbW, p.r.fbH = 0, 0 // force a full frame when shown again
 		p.r.img.release()       // uploaded again when drawn
@@ -277,13 +278,15 @@ func (p *Pane) unmapped() {
 	p.tv.invalidate()
 }
 
-func (p *Pane) freeSlots(unrealizing bool) {
+// freeSlots frees the view's render textures: at once, or, for the one
+// GTK still holds, once GTK lets go of it (tv_retire_slot).
+func (p *Pane) freeSlots() {
 	for i := range p.slots {
 		s := &p.slots[i]
-		if s.tex == 0 || (!unrealizing && viewSlotBusyC(p.view, i)) {
+		if s.tex == 0 {
 			continue
 		}
-		if !unrealizing || !viewRetireSlotC(p.view, i, s.tex, s.sync) {
+		if !viewRetireSlotC(p.view, i, s.tex, s.sync) {
 			deleteSlotTexture(s.tex, s.sync)
 		}
 		gl.DeleteFramebuffer(s.fbo)

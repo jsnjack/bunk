@@ -81,3 +81,29 @@ func TestGUITabLeaks(t *testing.T) {
 		t.Errorf("%d GL textures held by %d panes (limit %d)", end.Textures, end.Panes, limit)
 	}
 }
+
+// TestGUIHiddenTabsKeepNoFrame: a tab out of sight frees the texture of
+// its last frame, which GTK still held when the tab was hidden; only the
+// glyph atlases stay. Shown again, the tab draws a new frame.
+func TestGUIHiddenTabsKeepNoFrame(t *testing.T) {
+	t.Parallel()
+	g := runGUI(t, scenario{args: []string{"--size", "100x30"}, script: []string{
+		"wait focused.line=$",
+		"new-tab", "wait tabs.#=2 selected_tab=2 focused.line=$",
+		"new-tab", "wait tabs.#=3 selected_tab=3 focused.line=$",
+		"wait res.hidden_frames=0 timeout=5s",
+		"mark hidden",
+		"select-tab 1",
+		"wait selected_tab=1 focused.settled=true res.hidden_frames=0 timeout=5s",
+		"mark shown",
+		"quit",
+	}})
+	for _, name := range []string{"hidden", "shown"} {
+		m := g.mark(name)
+		// Two hidden panes hold their atlases; the shown one its slots too.
+		if limit := m.Panes*2 + viewSlots; m.Panes != 3 || m.HiddenFrames != 0 || m.Textures > limit {
+			t.Errorf("%s: %d panes hold %d textures (limit %d), %d of them frames no pane shows",
+				name, m.Panes, m.Textures, limit, m.HiddenFrames)
+		}
+	}
+}

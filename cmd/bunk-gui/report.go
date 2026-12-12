@@ -25,7 +25,6 @@ import (
 
 	"bunk/internal/alert"
 	"bunk/internal/badges"
-	"bunk/internal/leakcheck"
 	"bunk/internal/session"
 )
 
@@ -83,6 +82,9 @@ type markReport struct {
 	Zombies    int `json:"zombies"`  // exited children nobody waited for
 	Panes      int `json:"panes"`    // panes not yet freed
 	Textures   int `json:"textures"` // GL textures the panes hold
+	// HiddenFrames counts the frames no pane shows: render textures of
+	// panes not on screen, and textures waiting for GTK to let go.
+	HiddenFrames int `json:"hidden_frames"`
 }
 
 type latReport struct {
@@ -1053,27 +1055,9 @@ func (a *App) addMark(name string) markReport {
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)
 	m.Mallocs = ms.Mallocs
-	m.FDs, m.Goroutines = len(leakcheck.FDs()), runtime.NumGoroutine()
-	for _, c := range leakcheck.Children() {
-		m.Children++
-		if c.State == 'Z' {
-			m.Zombies++
-		}
-	}
-	for _, p := range a.panes {
-		if p == nil {
-			continue
-		}
-		m.Panes++
-		if p.r != nil {
-			m.Textures += 2 // the glyph atlas: coverage and colour pages
-		}
-		for i := range p.slots {
-			if p.slots[i].tex != 0 {
-				m.Textures++
-			}
-		}
-	}
+	r := a.resources()
+	m.FDs, m.Goroutines, m.Children, m.Zombies = r.FDs, r.Goroutines, r.Children, r.Zombies
+	m.Panes, m.Textures, m.HiddenFrames = r.Panes, r.Textures, r.HiddenFrames
 	a.rep.Marks = append(a.rep.Marks, m)
 	return m
 }

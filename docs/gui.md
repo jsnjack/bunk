@@ -755,6 +755,16 @@ panel gives the panes their width back.
   releases them. The release callback schedules cleanup on the GTK thread
   with their original GL context. A widget that realizes again gets fresh
   slots so it can draw while GTK still holds an earlier frame.
+- A hidden tab keeps no frame (`Pane.unmapped`): GTK still holds the last
+  one when the view unmaps, so that texture is retired as on teardown and
+  deleted once GTK lets go. Kept for reuse instead, it left every hidden
+  tab a texture the size of its pane, about 15 MB at 2496x1600. The
+  release callback clears the token's retired texture, because a hidden
+  view publishes through the same token again. `--report` counts frames
+  no pane shows as `hidden_frames` (`TestGUIViewTextures`,
+  `TestGUIHiddenTabsKeepNoFrame`). The GPU memory amdgpu reports did not
+  drop with it: each tab still adds 15 to 18 MB maximized, about 5 MB in a
+  small window, held below bunk's own GL objects (GTK or Mesa).
 
 ## Images and links
 

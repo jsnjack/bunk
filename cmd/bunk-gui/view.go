@@ -99,37 +99,58 @@ static void tv_slots_unref(TvSlots* slots) {
 	}
 }
 
+// A retired texture GTK has let go of, on its way to deletion.
+typedef struct {
+	TvSlots* slots;
+	GdkGLContext* ctx;
+	unsigned int tex;
+	uintptr_t sync;
+} TvRetired;
+
+// tv_retired_live counts retired textures not yet deleted (--report).
+static gint tv_retired_live;
+
 static gboolean tv_delete_retired(gpointer data) {
-	TvToken* t = data;
+	TvRetired* r = data;
 	GdkGLContext* previous = gdk_gl_context_get_current();
 	if (previous) g_object_ref(previous);
-	gdk_gl_context_make_current(t->retired_ctx);
-	if (gdk_gl_context_get_current() == t->retired_ctx)
-		goViewDeleteTexture(t->retired_tex, t->retired_sync);
+	gdk_gl_context_make_current(r->ctx);
+	if (gdk_gl_context_get_current() == r->ctx)
+		goViewDeleteTexture(r->tex, r->sync);
 	if (previous) {
 		gdk_gl_context_make_current(previous);
 		g_object_unref(previous);
 	} else {
 		gdk_gl_context_clear_current();
 	}
-	g_object_unref(t->retired_ctx);
-	tv_slots_unref(t->slots);
+	g_object_unref(r->ctx);
+	tv_slots_unref(r->slots);
+	g_free(r);
+	g_atomic_int_add(&tv_retired_live, -1);
 	return G_SOURCE_REMOVE;
 }
 
 // GTK may release a texture off the main thread. Delete retired GL objects
-// on the main thread, where their context can be made current.
+// on the main thread, where their context can be made current. The token
+// forgets the retired texture here: a pool that lives on (a hidden view's)
+// publishes through the same token again.
 static void tv_tex_release(gpointer data) {
 	TvToken* t = data;
 	TvSlots* slots = t->slots;
 	g_mutex_lock(&slots->lock);
-	gboolean retired = t->retired_ctx != NULL;
+	TvRetired r = {slots, t->retired_ctx, t->retired_tex, t->retired_sync};
+	t->retired_ctx = NULL;
+	t->retired_tex = 0;
+	t->retired_sync = 0;
 	g_atomic_int_set(&t->busy, 0);
 	g_mutex_unlock(&slots->lock);
-	if (retired) g_idle_add(tv_delete_retired, t);
+	if (r.ctx) g_idle_add(tv_delete_retired, g_memdup2(&r, sizeof r));
 	else tv_slots_unref(slots);
 }
 
+// tv_retire_slot hands a texture GTK still holds to tv_tex_release, which
+// deletes it once GTK lets go. It returns FALSE when GTK holds it no
+// longer: the caller deletes it.
 static gboolean tv_retire_slot(TermView* v, int slot, unsigned int tex, uintptr_t sync) {
 	TvSlots* slots = v->slots;
 	TvToken* t = &slots->tokens[slot];
@@ -139,10 +160,13 @@ static gboolean tv_retire_slot(TermView* v, int slot, unsigned int tex, uintptr_
 		t->retired_ctx = g_object_ref(v->ctx);
 		t->retired_tex = tex;
 		t->retired_sync = sync;
+		g_atomic_int_inc(&tv_retired_live);
 	}
 	g_mutex_unlock(&slots->lock);
 	return held;
 }
+
+static int tv_retired_count(void) { return g_atomic_int_get(&tv_retired_live); }
 
 static void tv_on_scale(GObject* o, GParamSpec* ps, gpointer w) {
 	TermView* v = (TermView*)w;
@@ -194,7 +218,8 @@ static void term_view_unrealize(GtkWidget* w) {
 static void term_view_unmap(GtkWidget* w) {
 	TermView* v = (TermView*)w;
 	GTK_WIDGET_CLASS(term_view_parent_class)->unmap(w);
-	// A hidden tab keeps no frame: drop the texture and free idle slots.
+	// A hidden tab keeps no frame: drop the texture and free the slots,
+	// the one GTK still holds once it lets go (Pane.unmapped).
 	g_clear_object(&v->last);
 	v->need_render = TRUE;
 	if (v->ctx) {
@@ -461,6 +486,10 @@ func viewSlotBusyC(v cview, slot int) bool {
 func viewRetireSlotC(v cview, slot int, tex uint32, sync uintptr) bool {
 	return C.tv_retire_slot(v, C.int(slot), C.uint(tex), C.uintptr_t(sync)) != 0
 }
+
+// viewRetiredC counts the textures of every view that wait for GTK to let
+// go of them before they are deleted.
+func viewRetiredC() int { return int(C.tv_retired_count()) }
 func viewSetBGC(v cview, rgb uint32) {
 	C.tv_set_bg(v, C.float(float32(rgb>>16&0xff)/255), C.float(float32(rgb>>8&0xff)/255), C.float(float32(rgb&0xff)/255))
 }
@@ -507,6 +536,10 @@ func downloadLastC(v cview) (pix []byte, w, h int) {
 	w, h = int(cw), int(ch)
 	return takeC(p, w*h*4), w, h
 }
+
+// dropLastC drops the view's own reference to its last texture, as
+// unmapping does.
+func dropLastC(v cview) { C.g_clear_object((**C.GObject)(unsafe.Pointer(&v.last))) }
 
 // retainLastC holds the published texture as a GSK frame would.
 func retainLastC(v cview) (release func()) {

@@ -26,8 +26,9 @@ everything they take. Each takes a `leakcheck.Snapshot`, runs a workload and
 calls `leakcheck.Check`, which waits for the counts to settle and lists new
 descriptors and child processes and the goroutine stacks on failure.
 `TestCheckCatchesLeaks` injects each kind of leak to prove the detectors.
-bunk-gui's `mark` action records the same counts plus live panes and their
-GL textures in `--report`.
+bunk-gui's `mark` action records the same counts plus live panes, their
+GL textures and the frames no pane shows in `--report`; `wait res.…` reads
+them too.
 
 | Test | Short run (`make test`) | `make soak` |
 |------|-------------------------|-------------|

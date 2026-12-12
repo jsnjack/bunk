@@ -643,6 +643,7 @@ func (a *App) resources() markReport {
 			m.Zombies++
 		}
 	}
+	m.HiddenFrames = viewRetiredC()
 	for _, p := range a.panes {
 		if p == nil {
 			continue
@@ -651,9 +652,13 @@ func (a *App) resources() markReport {
 		if p.r != nil {
 			m.Textures += 2 // the glyph atlas: coverage and colour pages
 		}
+		hidden := p.widget != nil && !p.widget.Mapped()
 		for i := range p.slots {
 			if p.slots[i].tex != 0 {
 				m.Textures++
+				if hidden {
+					m.HiddenFrames++
+				}
 			}
 		}
 	}
