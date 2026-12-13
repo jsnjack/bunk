@@ -97,6 +97,10 @@ type Pane struct {
 	// job is set in a job pane (jobpane.go): it shows a command an agent
 	// runs with bunk-gui run.
 	job *jobPane
+	// endedJobs are the jobs of this agent's pane that failed out of sight
+	// with jobs = "badges": their panes closed, their badges stay until the
+	// user closes them or a rerun takes their place (retireGhost).
+	endedJobs []*jobPane
 	// agentTab: an agent's request opened the pane's tab with this pane
 	// (agenttabs.go); nil otherwise.
 	agentTab *agentTab

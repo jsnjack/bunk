@@ -71,7 +71,8 @@ func ghostJobs(p *Pane, jobs [badges.MaxJobs]badges.Job) *node {
 		if j.State == session.AgentFailed {
 			jp.exit = 1
 		}
-		root = &node{a: root, b: &node{pane: &Pane{tab: p.tab, job: jp}}}
+		jp.pane = &Pane{tab: p.tab, job: jp}
+		root = &node{a: root, b: &node{pane: jp.pane}}
 	}
 	return root
 }

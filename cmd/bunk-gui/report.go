@@ -234,11 +234,12 @@ type badgeReport struct {
 }
 
 // jobPeekReport is the open peek at a job: its job pane's id, its head
-// and body as shown, and whether it offers Close.
+// and body as shown, and whether it offers Show pane and Close.
 type jobPeekReport struct {
 	Job   int    `json:"job"`
 	Head  string `json:"head"`
 	Text  string `json:"text"`
+	Show  bool   `json:"show"`
 	Close bool   `json:"close"`
 }
 
@@ -676,7 +677,7 @@ func (a *App) snapshot(label string) *uiSnapshot {
 	s.KeyboardFocus = a.keyboardFocus()
 	s.CtxMenu = a.ctxMenuReport()
 	if pk := a.jobPeek; pk != nil {
-		s.JobPeek = &jobPeekReport{Job: pk.job.id, Head: pk.head.Text(), Text: pk.body.Text(), Close: pk.close.IsVisible()}
+		s.JobPeek = &jobPeekReport{Job: pk.job.id, Head: pk.head.Text(), Text: pk.body.Text(), Show: pk.show.IsVisible(), Close: pk.close.IsVisible()}
 	}
 	if a.closeDialog != nil {
 		s.CloseConfirm = a.closeBusy

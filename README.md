@@ -60,7 +60,7 @@ The next start brings your windows back, with their splits, folders and scrollba
 
 ### States in the rail
 
-The collapsed rail draws each tab as a ring. A tab with split panes gets one arc per pane, and each arc faces its pane, so a tab running three agents shows which of them waits for you. A plain shell's arc is dimmed, so the agents stand out.
+The collapsed rail draws each tab as a ring. A tab with split panes gets one arc per pane, and each arc faces its pane, so a tab running three agents shows which of them waits for you. A plain shell's arc is dimmed, so the agents stand out. A job pane out of sight gets no arc, because its badge on the agent's pane stands for it.
 
 <img src="assets/gui-states.webp" alt="The collapsed rail and a tab split between claude, codex and a shell; codex asks for permission, then claude finishes, and the rings and badges change colour">
 

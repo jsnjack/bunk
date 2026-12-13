@@ -136,7 +136,8 @@ setting (Preferences › Agents › Long commands show as) chooses how:
   `● tests running`, then `✓ tests done` (gone after 5 seconds) or
   `✕ tests failed`. Click the badge to see how it goes and its last
   lines; Show pane opens its job pane, and Close closes a job that has
-  ended.
+  ended. A failed job keeps no pane: its badge and last lines stay until
+  you close it or the agent runs the same command again.
 - Either way, a command that waits for input, such as `Proceed? [y/N]`,
   opens its pane at once, and its badge says `needs you` until you
   answer.
@@ -156,9 +157,10 @@ setting (Preferences › Agents › Long commands show as) chooses how:
 - "Hide job panes" in the main menu or the pane's menu (the
   `toggle_jobs` action, no default key) hides them all and shows them
   again; F12 on the agent's pane zooms it as before. Jobs out of sight
-  show as badges on the agent's pane. "Close finished job panes" (the
-  `close_finished_jobs` action, no default key) closes every job pane
-  whose job has ended.
+  show as badges on the agent's pane, and the rail draws the tab without
+  them. "Close finished job panes" (the `close_finished_jobs` action, no
+  default key) closes every job pane whose job has ended, and the badges
+  of failed jobs.
 - Outside bunk-gui, or where an agent's sandbox closes /tmp, bunk-gui run
   runs CMD directly. In an agent's allow rules, name the wrapper with the
   command (`Bash(bunk-gui run -- npm test)`); never allow `bunk-gui` as a

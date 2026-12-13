@@ -250,6 +250,9 @@ type tabInfo struct {
 	active, needs    bool
 	pass             bool // a pane of the tab sends all keys to the terminal
 	panes            int
+	// tree is the tab's panes in sight (Tab.inSight), which the collapsed
+	// rail draws; panes counts them.
+	tree *node
 	// paneMap is the tab's panes as the collapsed rail draws them
 	// (paneMap), "" for a single pane or more than railMapMax.
 	paneMap string
@@ -273,10 +276,14 @@ func (a *App) tabInfos() []tabInfo {
 		}
 		st := p.status()
 		in := tabInfo{t: t, index: i, st: st, state: st.State, notice: st.Notice, active: t == a.active, name: t.name}
-		if in.panes = len(t.panes()); in.panes > 1 && in.panes <= railMapMax {
-			in.paneMap = paneMap(t.root, mapDot)
+		// The rail shows the panes in sight: a job pane that waits to show,
+		// or one the user hid, is a badge on its agent's pane, not a split.
+		in.tree = t.inSight()
+		shown := in.tree.panes()
+		if in.panes = len(shown); in.panes > 1 && in.panes <= railMapMax {
+			in.paneMap = paneMap(in.tree, mapDot)
 		}
-		in.arcs = ringArcs(t.root, mapDot)
+		in.arcs = ringArcs(in.tree, mapDot)
 		own := markOf(p) // the agent pane's command mark, without an agent
 		if own.State != session.AgentNone {
 			in.state, in.command, in.notice = own.State, true, own.Summary
@@ -289,7 +296,7 @@ func (a *App) tabInfos() []tabInfo {
 		if st.Agent != "" {
 			places = append(places, st)
 		}
-		for _, q := range t.panes() {
+		for _, q := range shown {
 			in.pass = in.pass || q.passthrough
 			if q == p {
 				if st.Agent == "" {
@@ -858,7 +865,7 @@ func (a *App) railDot(in tabInfo) tabItem {
 			box.Append(railRing(in.arcs))
 			count = in.panes > railRingCount
 		case in.paneMap != "":
-			m := railMap(in.t.root)
+			m := railMap(in.tree)
 			m.AddCSSClass("railmap")
 			m.SetVExpand(false) // a cell's expand must not stretch the rail item
 			box.Append(m)
@@ -1099,7 +1106,7 @@ func (a *App) menuGroups() [][]menuItem {
 	if t := a.active; t != nil && t.hasJobs() {
 		panes = append(panes, menuItem{label: jobsLabel(t), action: "toggle_jobs", run: func() { a.toggleJobs(t) }})
 	}
-	if t := a.active; t != nil && len(t.finishedJobs()) > 0 {
+	if t := a.active; t != nil && t.hasFinishedJobs() {
 		panes = append(panes, menuItem{label: "Close finished job panes", action: "close_finished_jobs", run: func() { a.closeFinishedJobs(t) }})
 	}
 	panes = append(panes,

@@ -152,8 +152,10 @@ func TestJobVisibility(t *testing.T) {
 	tab := &Tab{}
 	agent := &Pane{id: 0, tab: tab}
 	mk := func(id int, j jobPane) *Pane {
-		j.owner, j.seq, j.title = agent, id, fmt.Sprint("job", id)
-		return &Pane{id: id, tab: tab, job: &j}
+		j.owner, j.seq, j.title, j.id = agent, id, fmt.Sprint("job", id), id
+		p := &Pane{id: id, tab: tab, job: &j}
+		j.pane = p
+		return p
 	}
 	pending, ghost, shown := mk(1, jobPane{pending: true}), mk(2, jobPane{ghost: true}), mk(3, jobPane{})
 	row := &node{a: &node{pane: pending}, b: &node{a: &node{pane: ghost}, b: &node{pane: shown}}}
@@ -164,10 +166,10 @@ func TestJobVisibility(t *testing.T) {
 	if n := jobColumns(row); n != 1 {
 		t.Errorf("columns %d, want 1: only the shown job", n)
 	}
-	ids := func(ps []*Pane) []int {
+	ids := func(js []*jobPane) []int {
 		var out []int
-		for _, p := range ps {
-			out = append(out, p.id)
+		for _, j := range js {
+			out = append(out, j.id)
 		}
 		return out
 	}
@@ -201,5 +203,65 @@ func TestJobVisibility(t *testing.T) {
 	tab.root = tree
 	if got := ids(tab.jobBadges(agent)); !slices.Equal(got, []int{5, 7, 8, 9}) {
 		t.Errorf("badges %v, want 5 7 8 9: the newest, oldest first", got)
+	}
+	// A ghost that failed keeps its badge once its pane has closed
+	// (retireGhost), in the order the jobs opened, and counts once while
+	// its pane is still in the tree.
+	failed := mk(6, jobPane{ghost: true, ended: true, exit: 1})
+	failed.job.pane = nil
+	agent.endedJobs = []*jobPane{failed.job}
+	if got := ids(tab.jobBadges(agent)); !slices.Equal(got, []int{6, 7, 8, 9}) {
+		t.Errorf("badges %v, want 6 7 8 9: the failed ghost among the newest", got)
+	}
+	tab.root = &node{a: &node{pane: agent}, b: &node{pane: failed}}
+	if got := ids(tab.jobBadges(agent)); !slices.Equal(got, []int{6}) {
+		t.Errorf("badges %v, want the failed ghost once", got)
+	}
+}
+
+// TestInSight checks the tree the collapsed rail draws: without the job
+// panes out of sight, so a hidden job pane is no split in its ring or map.
+func TestInSight(t *testing.T) {
+	tab := &Tab{}
+	agent := &Pane{id: 0, tab: tab}
+	mk := func(id int, j jobPane) *Pane {
+		j.owner, j.id = agent, id
+		p := &Pane{id: id, tab: tab, job: &j}
+		j.pane = p
+		return p
+	}
+	var ids func(n *node) string
+	ids = func(n *node) string {
+		if n.pane != nil {
+			return fmt.Sprint(n.pane.id)
+		}
+		sep := "|"
+		if n.vertical {
+			sep = "/"
+		}
+		return "(" + ids(n.a) + sep + ids(n.b) + ")"
+	}
+	other := &Pane{id: 4, tab: tab}
+	pending, ghost, shown := mk(1, jobPane{pending: true}), mk(2, jobPane{ghost: true}), mk(3, jobPane{})
+	row := &node{a: &node{pane: pending}, b: &node{a: &node{pane: ghost}, b: &node{pane: shown}}}
+	tab.root = &node{vertical: true, a: &node{a: &node{pane: agent}, b: &node{pane: other}}, b: row}
+	if got := ids(tab.inSight()); got != "((0|4)/3)" {
+		t.Errorf("in sight %s, want ((0|4)/3): the shown job below the agents", got)
+	}
+	if got := len(tab.inSight().panes()); got != 3 {
+		t.Errorf("%d panes in sight, want 3", got)
+	}
+	tab.jobsHidden = true
+	if got := ids(tab.inSight()); got != "(0|4)" {
+		t.Errorf("hidden job panes: in sight %s, want (0|4)", got)
+	}
+	tab.root = row // nothing but job panes: the tab shows them all
+	if got := tab.inSight(); got != row {
+		t.Errorf("only hidden job panes: in sight %s, want the whole tree", ids(got))
+	}
+	tab.jobsHidden = false
+	tab.root = &node{pane: agent}
+	if got := ids(tab.inSight()); got != "0" {
+		t.Errorf("one pane: in sight %s, want 0", got)
 	}
 }

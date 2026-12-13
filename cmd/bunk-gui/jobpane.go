@@ -79,9 +79,16 @@ func parseJobDelays(s string) (jobDelays, error) {
 	return jobDelays{reveal: ds[0], close: ds[1], quiet: ds[2]}, nil
 }
 
-// jobPane is what a job pane shows besides its terminal.
+// jobPane is what a job pane shows besides its terminal. A ghost whose
+// command failed outlives its pane as a badge on its agent's pane
+// (retireGhost).
 type jobPane struct {
-	owner *Pane    // the pane of the agent that ran the command
+	owner *Pane // the pane of the agent that ran the command
+	// pane is the job's pane, nil once retireGhost closed it; id is the
+	// pane's id, which the report gives.
+	pane  *Pane
+	id    int
+	lines []string // the last lines of its screen when its pane closed
 	dir   string   // the job directory
 	title string   // --title, else the command
 	argv  []string // the command
@@ -181,6 +188,7 @@ func (a *App) openJob(dir string) {
 	args := []string{exe, "job-attach", dir}
 	t := owner.tab
 	jp := &jobPane{owner: owner, dir: dir, title: j.Title, argv: j.Argv, cwd: j.Cwd, start: time.Now()}
+	owner.dropEndedJobs(func(e *jobPane) bool { return slices.Equal(e.argv, j.Argv) && e.cwd == j.Cwd })
 	var np *Pane
 	shown := false // a rerun shows where its last run showed
 	if old := reusedJobPane(t.panes(), owner, j.Argv, j.Cwd, t.focus, t.zoom); old != nil {
@@ -195,7 +203,7 @@ func (a *App) openJob(dir string) {
 	}
 	a.jobSeq++
 	jp.seq = a.jobSeq
-	np.job = jp
+	np.job, jp.pane, jp.id = jp, np, np.id
 	switch {
 	case shown:
 	case a.settings.Jobs == jobsBadges:
@@ -256,48 +264,100 @@ func (a *App) syncJobBadges(p *Pane) {
 	}
 }
 
-// jobBadges lists the job panes of owner's that its pane shows as badges:
-// those out of sight, because jobs = "badges", hidden job panes or a zoom
-// keep them so, but not one about to show; the newest badges.MaxJobs, in
-// the order they opened.
-func (t *Tab) jobBadges(owner *Pane) []*Pane {
-	var top [badges.MaxJobs]*Pane
-	n := t.collectJobBadges(t.root, owner, &top, 0)
+// jobBadges lists the jobs of owner's that its pane shows as badges:
+// those whose panes are out of sight, because jobs = "badges", hidden job
+// panes or a zoom keep them so, but not one about to show, and the ghosts
+// whose panes closed when they failed (Pane.endedJobs); the newest
+// badges.MaxJobs, in the order they opened.
+func (t *Tab) jobBadges(owner *Pane) []*jobPane {
+	var top [badges.MaxJobs]*jobPane
+	n := t.collectJobBadges(owner, &top)
 	return top[:n:n]
 }
 
-// collectJobBadges adds to top[:n], oldest first, the panes under nd that
-// jobBadges lists, keeping the newest, and returns how many top holds. It
-// allocates nothing, as the badge sync after every frame must not.
-func (t *Tab) collectJobBadges(nd *node, owner *Pane, top *[badges.MaxJobs]*Pane, n int) int {
+// collectJobBadges fills top, oldest first, with the jobs that jobBadges
+// lists, keeping the newest, and returns how many it holds. It allocates
+// nothing, as the badge sync after every frame must not.
+func (t *Tab) collectJobBadges(owner *Pane, top *[badges.MaxJobs]*jobPane) int {
+	n := t.collectJobPanes(t.root, owner, top, 0)
+	for _, j := range owner.endedJobs {
+		n = addJobBadge(top, n, j)
+	}
+	return n
+}
+
+// collectJobPanes adds to top[:n] the job panes under nd that jobBadges
+// lists and returns how many top holds.
+func (t *Tab) collectJobPanes(nd *node, owner *Pane, top *[badges.MaxJobs]*jobPane, n int) int {
 	switch {
 	case nd == nil:
 		return n
 	case nd.pane == nil:
-		n = t.collectJobBadges(nd.a, owner, top, n)
-		return t.collectJobBadges(nd.b, owner, top, n)
+		n = t.collectJobPanes(nd.a, owner, top, n)
+		return t.collectJobPanes(nd.b, owner, top, n)
 	}
 	p := nd.pane
 	j := p.job
-	if j == nil || j.owner != owner || p.removeOnce || j.pending ||
+	if j == nil || j.owner != owner || j.pane != p || p.removeOnce || j.pending ||
 		!(j.ghost || t.jobsHidden || t.zoom != nil && t.zoom != p) {
 		return n
 	}
+	return addJobBadge(top, n, j)
+}
+
+// addJobBadge adds j to top[:n], kept in the order the jobs opened, and
+// returns how many top holds; with top full, the oldest makes room.
+func addJobBadge(top *[badges.MaxJobs]*jobPane, n int, j *jobPane) int {
 	i := n
 	switch {
 	case n < len(top):
 		n++
-	case j.seq < top[0].job.seq:
+	case j.seq < top[0].seq:
 		return n // older than every one kept
 	default:
 		copy(top[:], top[1:]) // the oldest makes room
 		i = n - 1
 	}
-	for ; i > 0 && top[i-1].job.seq > j.seq; i-- {
+	for ; i > 0 && top[i-1].seq > j.seq; i-- {
 		top[i] = top[i-1]
 	}
-	top[i] = p
+	top[i] = j
 	return n
+}
+
+// retireGhost closes the pane of job pane p, a ghost whose command failed,
+// and keeps the job as a badge on its agent's pane, with the last lines of
+// its screen for the peek, until the user closes the badge or a rerun
+// takes its place. A hidden pane would only hold the output that the
+// agent already has.
+func (a *App) retireGhost(p *Pane) {
+	j := p.job
+	o := j.owner
+	if p.removeOnce || !j.ghost || o == nil || o.removeOnce {
+		return
+	}
+	if n := p.tab.find(p); n == nil || n.parent == nil {
+		return // closeJob keeps a pane alone in its tab
+	}
+	p.s.Lock()
+	j.lines = lastLines(screenRows(p.s), peekLines, peekCols)
+	p.s.Unlock()
+	j.pane = nil
+	o.endedJobs = append(o.endedJobs, j)
+	if len(o.endedJobs) > badges.MaxJobs {
+		o.endedJobs = slices.Delete(o.endedJobs, 0, 1)
+	}
+	slog.Debug("jobs: failed ghost keeps its badge", "pane", p.id, "owner", o.id, "title", j.title)
+	a.closeJob(p) // removePane syncs o's badges
+}
+
+// dropEndedJobs drops the jobs in p.endedJobs that drop reports, and
+// their badges.
+func (p *Pane) dropEndedJobs(drop func(*jobPane) bool) {
+	n := len(p.endedJobs)
+	if p.endedJobs = slices.DeleteFunc(p.endedJobs, drop); len(p.endedJobs) != n {
+		p.syncBadges()
+	}
 }
 
 // closeJobLater closes job pane p, whose command succeeded, once the close
@@ -331,7 +391,7 @@ func (a *App) jobInUse(p *Pane) bool {
 	if t.zoom != nil || t.focus == p || p.pointerIn || p.tv.sbOff > 0 {
 		return true
 	}
-	if pk := a.jobPeek; pk != nil && pk.job == p {
+	if pk := a.jobPeek; pk != nil && pk.job == p.job {
 		return true
 	}
 	p.s.Lock()
@@ -649,8 +709,9 @@ func (t *Tab) lastJobOf(owner *Pane) *Pane {
 }
 
 // jobEnded records that a job pane's job-attach exited, with the
-// command's status. A pane whose command failed stays; one whose command
-// succeeded closes after the close delay, at once if it never showed.
+// command's status. A pane whose command failed stays, but a ghost's
+// closes and leaves its badge (retireGhost); one whose command succeeded
+// closes after the close delay, at once if it never showed.
 func (a *App) jobEnded(p *Pane) {
 	if p.job.ended {
 		return
@@ -670,6 +731,8 @@ func (a *App) jobEnded(p *Pane) {
 		a.closeJobLater(p)
 	case j.pending:
 		a.showJob(p) // a failure shows
+	case j.ghost:
+		coreglib.IdleAdd(func() { a.retireGhost(p) })
 	}
 	a.syncJobBadges(p)
 	a.refreshChrome()
@@ -735,11 +798,26 @@ func (t *Tab) finishedJobs() []*Pane {
 	return out
 }
 
-// closeFinishedJobs closes t's job panes whose jobs have ended. A pane
-// alone in its tab stays, so the tab stays.
+// hasFinishedJobs reports whether t holds a job pane whose job has ended,
+// or the badge of a ghost that failed (Pane.endedJobs).
+func (t *Tab) hasFinishedJobs() bool {
+	for _, p := range t.panes() {
+		if len(p.endedJobs) > 0 || p.job != nil && p.job.ended && !p.removeOnce {
+			return true
+		}
+	}
+	return false
+}
+
+// closeFinishedJobs closes t's job panes whose jobs have ended, and the
+// badges of the ghosts that failed. A pane alone in its tab stays, so the
+// tab stays.
 func (a *App) closeFinishedJobs(t *Tab) {
 	if t == nil {
 		return
+	}
+	for _, p := range t.panes() {
+		p.dropEndedJobs(func(*jobPane) bool { return true })
 	}
 	for _, p := range t.finishedJobs() {
 		if n := t.find(p); n == nil || n.parent == nil {
@@ -833,6 +911,32 @@ func (t *Tab) outOfSight(n *node) bool {
 		return j != nil && (t.jobsHidden || j.hidden())
 	}
 	return t.outOfSight(n.a) && t.outOfSight(n.b)
+}
+
+// inSight is a copy of t's tree without the job panes that t keeps out of
+// sight (outOfSight): the panes it shows, placed as it shows them, a zoom
+// aside. The collapsed rail draws its rings and maps from it, so a hidden
+// job pane is not drawn as a split. When nothing would be left, the tab
+// shows every pane (syncVisible), and so does the copy.
+func (t *Tab) inSight() *node {
+	if t.root == nil || t.outOfSight(t.root) {
+		return t.root
+	}
+	var cp func(n *node) *node
+	cp = func(n *node) *node {
+		switch {
+		case n.pane != nil:
+			return &node{pane: n.pane}
+		case t.outOfSight(n.a):
+			return cp(n.b)
+		case t.outOfSight(n.b):
+			return cp(n.a)
+		}
+		c := &node{vertical: n.vertical, a: cp(n.a), b: cp(n.b)}
+		c.a.parent, c.b.parent = c, c
+		return c
+	}
+	return cp(t.root)
 }
 
 // jobsOnly reports whether every pane under n is a job pane.

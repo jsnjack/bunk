@@ -67,7 +67,10 @@ func (n *node) widget() gtk.Widgetter {
 }
 
 // panes lists the tab's panes in tree order (left/top first).
-func (t *Tab) panes() []*Pane {
+func (t *Tab) panes() []*Pane { return t.root.panes() }
+
+// panes lists the panes under n in tree order (left/top first).
+func (n *node) panes() []*Pane {
 	var out []*Pane
 	var walk func(n *node)
 	walk = func(n *node) {
@@ -81,7 +84,7 @@ func (t *Tab) panes() []*Pane {
 		walk(n.a)
 		walk(n.b)
 	}
-	walk(t.root)
+	walk(n)
 	return out
 }
 

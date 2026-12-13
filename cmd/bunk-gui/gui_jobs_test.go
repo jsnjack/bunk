@@ -278,13 +278,20 @@ func TestGUIJobBadges(t *testing.T) {
 			"wait pane.2.job.waiting=false pane.2.job.state=done pane.0.screen~got-y",
 			"focus up",
 			"wait focused_pane=0 tab.1.panes.#=1",
-			// A failure stays a badge; the peek closes it.
-			"type " + run + `bad -- sh -c 'echo oops; exit 4'\r`,
-			`wait pane.3.job.state=failed pane.3.visible=false pane.0.badge_row~"bad failed" focused.line=$`,
+			// A failure keeps its badge, past the close delay, but not its
+			// pane; a rerun takes the badge's place.
+			`type printf '%s-out\n' first > msg\r`,
+			"type " + run + `bad -- sh -c 'cat msg; exit 4'\r`,
+			`wait pane.0.screen~first-out focused.line=$ tab.1.panes.#=1 pane.0.badge_row~"bad failed"`,
 			"sleep 1500ms",
-			"wait tab.1.panes.#=2",
+			`wait tab.1.panes.#=1 pane.0.badge_row~"bad failed"`,
+			`type printf '%s-out\n' second > msg\r`,
+			"type " + run + `bad -- sh -c 'cat msg; exit 4'\r`,
+			`wait pane.0.screen~second-out focused.line=$ tab.1.panes.#=1`,
+			"snap rerun",
+			// Its peek shows the lines kept from its pane; Close drops it.
 			"click-job-badge 1",
-			`wait job_peek.job=3 job_peek.head~"exit 4" job_peek.text~oops job_peek.close=true`,
+			`wait job_peek.job=4 job_peek.head~"exit 4" job_peek.text~second-out job_peek.show=false job_peek.close=true`,
 			"peek-button Close",
 			"wait job_peek=null tab.1.panes.#=1 pane.0.badge_row!~bad",
 			"quit",
@@ -307,5 +314,24 @@ func TestGUIJobBadges(t *testing.T) {
 	}
 	if tr := treeString(ghost.Tree); tr != "v(0,1)" {
 		t.Errorf("tree %s: want the ghost job below its agent", tr)
+	}
+	// The rail draws the tab as the one pane in sight, not as a split.
+	if tab := ghost.tab(t, 1); strings.Count(tab.Ring, "@") != 1 || tab.Map != "" {
+		t.Errorf("ghost job: ring %q, map %q; want one closed ring and no map", tab.Ring, tab.Map)
+	}
+	rerun := g.snap("rerun")
+	for _, p := range rerun.Panes {
+		if p.ID != 0 {
+			continue
+		}
+		var jobs []string
+		for _, b := range p.Badges {
+			if b.Job > 0 {
+				jobs = append(jobs, b.Text)
+			}
+		}
+		if len(jobs) != 1 || !strings.Contains(jobs[0], "bad failed") {
+			t.Errorf("agent pane's job badges after a rerun %q: want one, bad failed", jobs)
+		}
 	}
 }

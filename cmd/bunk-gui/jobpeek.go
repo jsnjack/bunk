@@ -4,10 +4,13 @@ package main
 // opens a popover with how the job goes and the last lines of its screen,
 // refreshed while it is open, and buttons to show the job's pane or, once
 // the job has ended, to close it. The job pane itself stays out of sight:
-// the peek reads its session.
+// the peek reads its session. A ghost that failed has no pane left
+// (retireGhost): the peek shows the lines kept from it, and Close drops
+// its badge.
 
 import (
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,17 +33,17 @@ const (
 // jobPeek is the open peek at a job.
 type jobPeek struct {
 	pop        *gtk.Popover
-	job        *Pane // the job pane it reads
+	job        *jobPane // the job it shows
 	head, body *gtk.Label
 	show       *gtk.Button
 	close      *gtk.Button
 }
 
-// openJobPeek opens the peek at job pane job, pointing at its badge at.
-func (a *App) openJobPeek(job *Pane, at gtk.Widgetter) {
+// openJobPeek opens the peek at job, pointing at its badge at.
+func (a *App) openJobPeek(job *jobPane, at gtk.Widgetter) {
 	a.closeJobPeek()
 	a.closeCtxMenu()
-	if a.finished || a.modalOpen() || job.removeOnce {
+	if a.finished || a.modalOpen() || !job.live() {
 		return
 	}
 	b, ok := gtk.BaseWidget(at).ComputeBounds(a.rootBox)
@@ -67,12 +70,20 @@ func (a *App) openJobPeek(job *Pane, at gtk.Widgetter) {
 	pk.show.AddCSSClass("suggested-action")
 	pk.show.ConnectClicked(func() {
 		pk.pop.Popdown()
-		a.pinJob(job)
+		if p := job.pane; p != nil {
+			a.pinJob(p)
+		}
 	})
 	pk.close.ConnectClicked(func() {
 		pk.pop.Popdown()
-		if !job.removeOnce {
-			a.closePane(job)
+		switch {
+		case job.pane != nil:
+			if !job.pane.removeOnce {
+				a.closePane(job.pane)
+			}
+		case job.owner != nil:
+			job.owner.dropEndedJobs(func(e *jobPane) bool { return e == job })
+			a.refreshChrome()
 		}
 	})
 	box.Append(pk.head)
@@ -101,29 +112,42 @@ func (a *App) openJobPeek(job *Pane, at gtk.Widgetter) {
 		a.refreshJobPeek()
 		return true
 	})
-	slog.Debug("jobs: peek", "pane", job.id, "title", job.job.title)
+	slog.Debug("jobs: peek", "pane", job.id, "title", job.title)
 	pk.pop.Popup()
 }
 
 // refreshJobPeek brings the open peek up to date; it closes once its job
-// pane has closed.
+// has neither a pane nor a badge.
 func (a *App) refreshJobPeek() {
 	pk := a.jobPeek
 	if pk == nil {
 		return
 	}
-	p := pk.job
-	if p.removeOnce {
+	j := pk.job
+	if !j.live() {
 		a.closeJobPeek()
 		return
 	}
-	pk.head.SetText(p.job.summary(time.Now()))
-	p.s.Lock()
-	lines := lastLines(screenRows(p.s), peekLines, peekCols)
-	p.s.Unlock()
+	pk.head.SetText(j.summary(time.Now()))
+	lines := j.lines
+	if p := j.pane; p != nil {
+		p.s.Lock()
+		lines = lastLines(screenRows(p.s), peekLines, peekCols)
+		p.s.Unlock()
+	}
 	pk.body.SetText(strings.Join(lines, "\n"))
 	pk.body.SetVisible(len(lines) > 0)
-	pk.close.SetVisible(p.job.ended)
+	pk.show.SetVisible(j.pane != nil)
+	pk.close.SetVisible(j.ended)
+}
+
+// live reports whether job j still has its pane, or its badge once a
+// failed ghost's pane closed (Pane.endedJobs).
+func (j *jobPane) live() bool {
+	if j.pane != nil {
+		return !j.pane.removeOnce
+	}
+	return j.owner != nil && !j.owner.removeOnce && slices.Contains(j.owner.endedJobs, j)
 }
 
 func (a *App) closeJobPeek() {

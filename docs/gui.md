@@ -148,7 +148,11 @@ the code.
   panes show the most urgent dot over the pane count. A click still
   selects the tab. A pane without an agent takes part with its command
   mark (`alert.Mark`): running, or done or failed
-  until the user looks at it, labelled by the command's name.
+  until the user looks at it, labelled by the command's name. The ring,
+  the map, the pane count and the tab's state come from the panes in
+  sight (`Tab.inSight`, a copy of the tree without the job panes that
+  `outOfSight` hides), since a job pane out of sight is a badge on its
+  agent's pane; a zoom still counts every pane.
   - Holding Alt alone for `rail_peek_delay` (200 ms by default) labels each ring
     (`railpeek.go`) with its Alt+N key, dot, name or agent, repo ⎇
     branch and places, as the expanded rail does. Another key first,
@@ -589,6 +593,14 @@ panel gives the panes their width back.
       read from the hidden pane's session every 500 ms, with Show pane
       (`pinJob`, which also ends a zoom and shows hidden job panes) and,
       once the job has ended, Close.
+    - A ghost whose command fails keeps no pane (`retireGhost`): its pane
+      would hold only output the agent already has. The job, with the
+      last 12 lines of its screen, moves to its agent's pane
+      (`Pane.endedJobs`, at most `badges.MaxJobs`), whose badge and peek
+      read it from there; the peek offers Close but no Show pane. Close,
+      Close finished job panes or a rerun of the same argv in the same
+      directory drops it. The badges are `*jobPane`s, so a job keeps its
+      badge without a pane.
     - The agent's pane shows a badge for each of its jobs that is out of
       sight for any reason but a pending reveal: a ghost, hidden job
       panes or a zoom. At most `badges.MaxJobs` (4), the newest.
@@ -610,7 +622,8 @@ panel gives the panes their width back.
     closing a pane ends a zoom. It looks again after each further delay.
     `closeJob` keeps a pane alone in its tab and puts the keyboard focus
     back where it was, say in the document panel. A failed job's pane
-    stays until the user closes it or a later job takes its place.
+    stays until the user closes it or a later job takes its place, except
+    a ghost's, which leaves only its badge.
   - `--job-delays REVEAL,CLOSE,QUIET` (hidden, `2s,5s,1500ms`) sets the
     three delays; 0 shows at once, never closes and never looks for
     input. `TestGUIJobPanes` and `TestGUIJobPaneReuse` pass `0,0,0`, so
@@ -637,7 +650,8 @@ panel gives the panes their width back.
     Zoom and hidden job panes share `Tab.syncVisible`.
   - `close_finished_jobs` (no default key; "Close finished job panes" in
     the main menu and the pane's menu while the tab has one) closes the
-    tab's job panes whose jobs have ended, except a pane alone in its tab.
+    tab's job panes whose jobs have ended, except a pane alone in its tab,
+    and drops the badges of failed ghosts.
   - Job panes are not restored, and RemoveStale drops job directories a
     day old when a window starts. `TestGUIJobPanes` runs two jobs from a
     shell, answers one in its pane, and checks the layout, the focus, the
@@ -647,7 +661,10 @@ panel gives the panes their width back.
     `TestGUIJobTidy` checks that a quick success never shows, that a
     longer job shows after the reveal delay and closes once the user
     leaves it, and that a failure stays; `TestGUIJobBadges` the badge, the
-    peek, Show pane, a prompt that shows its pane, and Close.
+    peek, Show pane, a prompt that shows its pane, a failure that keeps
+    its badge but not its pane, a rerun that takes its place, Close, and
+    that the rail draws a ghost's tab as one closed ring. `TestInSight`
+    checks the tree the rail draws.
     `TestJobWaits`, `TestJobVisibility` and `TestLastLines` check the
     rules case by case.
 

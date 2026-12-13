@@ -102,10 +102,10 @@ func (p *Pane) badgeInput() badges.Input {
 	if p.job != nil {
 		in.CommandState, in.Command = p.job.mark()
 	} else if p.tab != nil {
-		var top [badges.MaxJobs]*Pane
-		n := p.tab.collectJobBadges(p.tab.root, p, &top, 0)
-		for i, q := range top[:n] {
-			in.Jobs[i].State, in.Jobs[i].Title = q.job.mark()
+		var top [badges.MaxJobs]*jobPane
+		n := p.tab.collectJobBadges(p, &top)
+		for i, j := range top[:n] {
+			in.Jobs[i].State, in.Jobs[i].Title = j.mark()
 		}
 	}
 	in.Zoomed = p.tab != nil && p.tab.zoom == p
@@ -215,7 +215,7 @@ func (p *Pane) syncBadges() {
 
 // jobBadgeAt returns the job whose badge is at x, y in p's view, and the
 // badge; nil when there is none.
-func (p *Pane) jobBadgeAt(x, y float64) (*Pane, *gtk.Inscription) {
+func (p *Pane) jobBadgeAt(x, y float64) (*jobPane, *gtk.Inscription) {
 	if p.job != nil || p.tab == nil || p.badgeRow == nil || !p.badgeRow.IsVisible() {
 		return nil, nil
 	}

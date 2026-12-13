@@ -67,7 +67,9 @@ into one arc per pane, and each arc faces its pane: an agent that needs you on
 the left of two stacked shells shows an amber arc on the left and grey arcs at
 the top right and bottom right. A plain shell's arc is dimmed, so the agents
 stand out. A tab with more than 6 panes also shows the pane count under its
-ring.
+ring. The ring and the map below show only the panes in sight: a job pane
+that is out of sight (see Job panes in [features.md](features.md#job-panes))
+gets no arc, because its badge on the agent's pane stands for it.
 
 With `rail_style = "map"`, or Map for "Collapsed side tabs show" in
 Preferences, the rail shows each tab's glyph instead. A tab with 2 to 4 panes
