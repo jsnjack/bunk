@@ -481,13 +481,15 @@ type ratioReport struct {
 }
 
 // railPeekReport is one label of the rail peek (railpeek.go): its tab,
-// its texts joined by spaces, its place and the rail item's place.
+// its key and lines joined by spaces, its place, its branch's place and
+// the rail item's place.
 type railPeekReport struct {
-	Tab  int         `json:"tab"` // 1-based index
-	Text string      `json:"text"`
-	Cut  bool        `json:"cut"` // a text is ellipsized
-	Rect *rectReport `json:"rect"`
-	Item *rectReport `json:"item"`
+	Tab    int         `json:"tab"` // 1-based index
+	Text   string      `json:"text"`
+	Cut    bool        `json:"cut"` // a text is ellipsized
+	Rect   *rectReport `json:"rect"`
+	Branch *rectReport `json:"branch"` // null without a branch
+	Item   *rectReport `json:"item"`
 }
 
 type switchReport struct {
@@ -682,8 +684,12 @@ func (a *App) snapshot(label string) *uiSnapshot {
 			for _, l := range r.labels {
 				cut = cut || l.Layout().IsEllipsized()
 			}
-			s.RailPeek = append(s.RailPeek, railPeekReport{Tab: a.tabIndex(r.t) + 1, Text: r.text, Cut: cut,
-				Rect: a.widgetRect(g, r.box), Item: a.widgetRect(g, r.item)})
+			rep := railPeekReport{Tab: a.tabIndex(r.t) + 1, Text: r.text, Cut: cut,
+				Rect: a.widgetRect(g, r.box), Item: a.widgetRect(g, r.item)}
+			if r.branch != nil {
+				rep.Branch = a.widgetRect(g, r.branch)
+			}
+			s.RailPeek = append(s.RailPeek, rep)
 		}
 		s.RailPeekScrim = a.widgetRect(g, a.peek.scrim)
 	}

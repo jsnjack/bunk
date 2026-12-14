@@ -100,7 +100,7 @@ With `rail_style = "map"`, the rail draws a tab of two to four panes as a small 
 
 Hold <kbd>Alt</kbd> on its own for a moment and each ring gets a label with its tab's key, agent, repo ⎇ branch and the host or container it runs in. The panes dim while the labels show, and <kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>9</kbd> switches tabs before you let go.
 
-<img src="assets/gui-rail-peek.png" alt="Alt held over the collapsed rail: a label beside each of six rings, such as 1 claude api feat/rate-limit and 6 claude web fix-login, over dimmed panes">
+<img src="assets/gui-rail-peek.png" alt="Alt held over the collapsed rail: a label beside each of six rings, such as 1 api feat/rate-limit over claude +1 and 6 web fix-login over claude, over dimmed panes">
 
 ### Documents beside the agent
 

@@ -14,8 +14,9 @@ import (
 // web on dev, in the collapsed rail. Claude's pane shows " api ⎇ main "
 // left of its agent badge. Alt+B, a shell's key, shows no labels after
 // the peek's delay. Alt held alone labels both rings, level with them
-// right of the rail, and a scrim dims the window right of the rail but
-// not the rail; Alt+2 selects tab 2 and the labels stay; releasing Alt
+// right of the rail, the place before the agent, both labels as wide and
+// two lines tall, the branch dev in amber and main in grey; a scrim dims
+// the window right of the rail but not the rail; Alt+2 selects tab 2 and the labels stay; releasing Alt
 // hides them, and so does another window taking the focus. With
 // rail_peek_delay = 1500 written into config.toml, the labels are still
 // away 600 ms into a hold (a timer under load fires late, never early),
@@ -80,7 +81,7 @@ func TestGUIRailPeek(t *testing.T) {
 		}
 	}
 
-	want := []string{"1 ● claude api ⎇ main", "2 ◐ codex web ⎇ dev"}
+	want := []string{"1 api ⎇ main ● claude", "2 web ⎇ dev ◐ codex"}
 	for _, label := range []string{"peek", "switched"} {
 		s := g.snap(label)
 		if len(s.RailPeek) != len(want) || s.Chrome == nil {
@@ -105,6 +106,10 @@ func TestGUIRailPeek(t *testing.T) {
 				t.Errorf("%s: label %d at %+v; want it right of the rail (%.0f), level with its ring %+v",
 					label, i, *r.Rect, railRight, *r.Item)
 			}
+			if first := s.RailPeek[0].Rect; math.Abs(r.Rect.H-railPeekRowH) > 0.5 || math.Abs(r.Rect.W-first.W) > 0.5 {
+				t.Errorf("%s: label %d is %.1fx%.1f, want %.1f wide as label 1 and %d tall",
+					label, i, r.Rect.W, r.Rect.H, first.W, railPeekRowH)
+			}
 		}
 	}
 	if s := g.snap("switched"); s.SelectedTab != 2 {
@@ -119,6 +124,18 @@ func TestGUIRailPeek(t *testing.T) {
 		x, y, w, h := inner(r, 3)
 		if n := count(img, x, y, w, h, c, 3); n < w*h/3 {
 			t.Errorf("peek: label %d: %d of %d pixels %v", i, n, w*h, c)
+		}
+	}
+
+	// A branch other than main or master is amber; main is grey.
+	for i, want := range []bool{false, true} {
+		b := g.snap("peek").RailPeek[i].Branch
+		if b == nil {
+			t.Errorf("peek: label %d has no branch", i)
+			continue
+		}
+		if n := count(img, b.DX, b.DY, b.DW, b.DH, hex(0xffd68a), 12); (n >= 5) != want {
+			t.Errorf("peek: label %d: %d amber pixels in its branch %+v, want amber %v", i, n, *b, want)
 		}
 	}
 

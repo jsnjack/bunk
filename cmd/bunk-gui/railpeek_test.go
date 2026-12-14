@@ -26,3 +26,20 @@ func TestLoadSettingsRailPeekDelay(t *testing.T) {
 		}
 	}
 }
+
+// TestSplitDir: a peek label bolds a folder's last part and dims its
+// parent; home and the root have no parent.
+func TestSplitDir(t *testing.T) {
+	for _, tc := range []struct{ dir, parent, last string }{
+		{"~/src/web", "~/src/", "web"},
+		{"~/notes", "~/", "notes"},
+		{"/etc", "/", "etc"},
+		{"~", "", "~"},
+		{"/", "", "/"},
+		{"api", "", "api"},
+	} {
+		if parent, last := splitDir(tc.dir); parent != tc.parent || last != tc.last {
+			t.Errorf("splitDir(%q) = %q, %q; want %q, %q", tc.dir, parent, last, tc.parent, tc.last)
+		}
+	}
+}

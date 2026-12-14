@@ -154,8 +154,15 @@ the code.
   `outOfSight` hides), since a job pane out of sight is a badge on its
   agent's pane; a zoom still counts every pane.
   - Holding Alt alone for `rail_peek_delay` (200 ms by default) labels each ring
-    (`railpeek.go`) with its Alt+N key, dot, name or agent, repo ⎇
-    branch and places, as the expanded rail does. Another key first,
+    (`railpeek.go`) with its Alt+N key and two lines. The first names
+    the place, because most tabs run the same agent and the place is
+    what tells them apart: the tab's name if the user gave one, then the
+    repo in bold and its branch in amber (grey for main and master, so
+    a feature branch stands out), or a folder with its parent dimmed and
+    its last part in bold. The second, smaller, holds the state dot, the
+    agent and the places it runs. The labels are 38 px tall, inside the
+    rail's 44 px pitch, and all as wide as the widest, so the places
+    start in one column. Another key first,
     such as Alt+A or a shell's Alt+B, shows none. The labels float in
     `App.overlay`, so the panes keep their size, and take no clicks.
     Under them a scrim, the switcher's backdrop, dims everything right

@@ -77,8 +77,22 @@ button.raildot.active { background: #3a3f48; }
    are all filled, to read over the dimmed panes. */
 .railpeek.active { background: #2d4a6e; border-color: #5aa9ff; }
 .railpeek.needs { border-color: #ffb454; }
-.railpeek .repo { color: #c4c8ce; }
-.railpeek .loc { color: #d6caff; }
+/* A label's first line names the place, which tells tabs apart: the repo
+   or the folder's last part in bold, the branch in amber, grey for main
+   and master. The second line, smaller, holds the state and the agent. */
+.peekname, .peekdir { font-size: 14px; font-weight: 700; color: #ffffff; }
+.peekdir.named { font-weight: 600; color: #d8dade; }
+.peekparent { font-size: 14px; color: #9aa0a8; }
+.peeksep { font-size: 12px; color: #7d828b; padding: 0 6px; }
+.peekbranch { font-family: "Noto Sans Mono", monospace; font-size: 13px; font-weight: 600; color: #ffd68a; }
+.peekbranch.quiet { font-weight: normal; color: #9aa0a8; }
+.peekmeta { font-size: 11px; color: #a9aeb6; }
+.peekmeta .dot { font-size: 11px; min-width: 0; }
+.peekmeta.only { font-size: 13px; }
+.peekmeta.only .peekagent { font-weight: 600; color: #f2f4f6; }
+.railpeek.active .peekmeta { color: #c6d6ea; }
+.peekloc { font-family: "Noto Sans Mono", monospace; color: #d6caff; }
+.peekkey.nokey { background: none; }
 .peekkey { font-family: "Noto Sans Mono", monospace; font-size: 12px; font-weight: 700; color: #ffffff;
 	background: #4a4f58; border-radius: 4px; padding: 1px 6px; }
 .railpeek.active .peekkey { background: #5aa9ff; color: #131416; }
