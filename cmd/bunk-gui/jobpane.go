@@ -217,6 +217,13 @@ func (a *App) openJob(dir string) {
 			return false
 		})
 	}
+	if jp.hidden() && owner.cols > 0 {
+		// A pane out of sight is never laid out, so it would keep the
+		// size of its split, which halves with each job beside it: give
+		// its program the agent's width, and the third of its height a
+		// first job pane takes. Shown, it takes its real size.
+		np.requestResize(owner.cols, max(1, owner.rows*3/10))
+	}
 	slog.Debug("jobs: job pane", "pane", np.id, "owner", owner.id, "title", j.Title, "pending", jp.pending, "ghost", jp.ghost)
 	t.syncJobs()
 	a.syncJobBadges(np)

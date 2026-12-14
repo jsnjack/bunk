@@ -593,6 +593,10 @@ panel gives the panes their width back.
       read from the hidden pane's session every 500 ms, with Show pane
       (`pinJob`, which also ends a zoom and shows hidden job panes) and,
       once the job has ended, Close.
+    - A hidden pane is never laid out, so it would keep the size of its
+      split, which halves with each job beside it; a pending or ghost
+      pane gets the agent's width and three tenths of its height
+      instead, and its real size once it shows.
     - A ghost whose command fails keeps no pane (`retireGhost`): its pane
       would hold only output the agent already has. The job, with the
       last 12 lines of its screen, moves to its agent's pane
