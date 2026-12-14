@@ -128,11 +128,24 @@ below the agent's pane, while the keyboard stays where it was. The `jobs`
 setting (Preferences › Agents › Long commands show as) chooses how:
 
 - `"badges"` (the default): CMD shows as a badge on the agent's pane,
-  such as `● tests running`, then `✓ tests done` (gone after 5 seconds)
-  or `✕ tests failed`. Click the badge to see how it goes and its last
-  lines; Show pane opens its job pane, and Close closes a job that has
-  ended. A failed job keeps no pane: its badge and last lines stay until
-  you close it or the agent runs the same command again.
+  such as `● tests 3m` while it runs (the minutes from the first one
+  on), then `✓ tests` (gone after 5 seconds) or `✕ tests failed`. A job
+  badge is outlined text on the pane's background, so it never looks like
+  the agent's badge; only a job that waits for input is filled, in amber
+  (`◐ npm install needs you`). Click the badge to see how it goes and its
+  last lines; Show pane opens its job pane, and Close closes a job that
+  has ended. A failed job keeps no pane: its badge and last lines stay
+  until you close it or the agent runs the same command again.
+- Job badges sit beside the agent's badge in the order that matters:
+  jobs that wait for input, then failures, then running jobs, then done
+  ones, each in the order they started. When the pane is too narrow for
+  all of them, the rest fold into the tray, a count per state such as
+  `●2 ✓1`, so a job never disappears; a click on the tray lists every
+  job with its last line, Show pane and Close, and Close finished. A job
+  that needs you keeps its badge, by name if there is room, else as `✕`
+  or `◐` alone, and the jobs leave the agent's notice room before they
+  name more running jobs. The rail sums up each tab's jobs below its
+  notice, such as `✕ lint  ●2 ✓1`.
 - `"panes"`: CMD opens in a job pane once it has run for 2 seconds, so
   a command that succeeds sooner never shows. The pane closes 5 seconds
   after CMD succeeds, but not while you are in it: it has the focus or

@@ -90,6 +90,7 @@ type Pane struct {
 	sbGrab     float64 // the pointer's offset in the thumb while sbDrag, device pixels
 	pointerIn  bool    // the pointer is over the view
 	cursorName string  // pointer cursor shown over the view: "text" or "pointer" (a link)
+	overBadge  bool    // the pointer is over a badge that opens a peek (jobBadgeAt)
 	exited     bool
 	closed     bool
 	removeOnce bool

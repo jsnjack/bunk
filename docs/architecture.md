@@ -204,6 +204,8 @@ cmd/bunk-gui/       GTK4 GUI front end (own Go module; cgo; not built by make ch
                     rebuilds tabs and splits, resumes agents (--restore)
   jobpane.go        Job panes: watching the job root, opening a pane below
                     the agent's without the focus, its badge, hiding them
+  jobpeek.go        The peek at a job from its badge, and the list of every
+                    job from the tray
   agenttabs.go      Agents' requests for tabs: the approval banner, opening
                     the tabs in the background, their states for --wait
   prefs_hooks.go    The Agents page's Setup (each agent's hooks and skill, Set

@@ -148,6 +148,7 @@ type tabReport struct {
 	Branch   string       `json:"branch"`
 	Loc      string       `json:"loc"`
 	Notice   string       `json:"notice"`
+	Jobs     string       `json:"jobs"` // the rail's line of its jobs (tabJobs)
 	Tooltip  string       `json:"tooltip"`
 	Selected bool         `json:"selected"`
 	Needs    bool         `json:"needs"`
@@ -236,9 +237,21 @@ type badgeReport struct {
 // jobPeekReport is the open peek at a job: its job pane's id, its head
 // and body as shown, and whether it offers Show pane and Close.
 type jobPeekReport struct {
-	Job   int    `json:"job"`
+	Job   int    `json:"job"` // the job pane's id; 0 for the list
 	Head  string `json:"head"`
 	Text  string `json:"text"`
+	Show  bool   `json:"show"`
+	Close bool   `json:"close"`
+	// List is the list's rows, from the tray; CloseFinished its button.
+	List          []jobRowReport `json:"list,omitempty"`
+	CloseFinished bool           `json:"close_finished"`
+}
+
+// jobRowReport is a row of the job list.
+type jobRowReport struct {
+	Job   int    `json:"job"`
+	Text  string `json:"text"` // its summary
+	Last  string `json:"last"` // the last line of its screen
 	Show  bool   `json:"show"`
 	Close bool   `json:"close"`
 }
@@ -596,7 +609,7 @@ func (a *App) snapshot(label string) *uiSnapshot {
 		t := in.t
 		tr := tabReport{
 			Index: in.index + 1, Agent: in.agent, Name: in.name, More: in.more, State: stateName[in.state], Label: in.look.label,
-			Dot: in.look.dot, Map: in.paneMap, Repo: in.repo, Branch: in.st.Branch, Loc: in.loc, Notice: in.notice, Tooltip: in.tooltip,
+			Dot: in.look.dot, Map: in.paneMap, Repo: in.repo, Branch: in.st.Branch, Loc: in.loc, Notice: in.notice, Jobs: in.jobs, Tooltip: in.tooltip,
 			Selected: in.active, Needs: in.needs, Focus: -1, Zoomed: -1, Status: statusOf(in.st), Pass: in.pass,
 			ID: t.id, Progress: progressName(in.progress), Muted: t.muted, JobsHidden: t.jobsHidden,
 		}
@@ -677,7 +690,7 @@ func (a *App) snapshot(label string) *uiSnapshot {
 	s.KeyboardFocus = a.keyboardFocus()
 	s.CtxMenu = a.ctxMenuReport()
 	if pk := a.jobPeek; pk != nil {
-		s.JobPeek = &jobPeekReport{Job: pk.job.id, Head: pk.head.Text(), Text: pk.body.Text(), Show: pk.show.IsVisible(), Close: pk.close.IsVisible()}
+		s.JobPeek = a.jobPeekReport(pk)
 	}
 	if a.closeDialog != nil {
 		s.CloseConfirm = a.closeBusy

@@ -341,14 +341,17 @@ func (p *Pane) linkAt(col, row int) (linkHit, bool) {
 }
 
 // updateHover underlines the link under the pointer while Ctrl is held and
-// shows the hand pointer over it.
+// shows the hand pointer over it, and over a badge that opens a peek.
 func (p *Pane) updateHover(x, y float64, state gdk.ModifierType) {
 	var hit linkHit
 	if state&gdk.ControlMask != 0 && !p.selecting && p.pointerIn {
 		col, row := p.cellAt(x, y)
 		hit, _ = p.linkAt(col, row)
 	}
+	_, _, at := p.jobBadgeAt(x, y)
+	p.overBadge = at != nil && p.pointerIn && !p.selecting
 	p.setHover(hit)
+	p.syncCursor()
 }
 
 func (p *Pane) setHover(hit linkHit) {
@@ -356,15 +359,21 @@ func (p *Pane) setHover(hit linkHit) {
 		return
 	}
 	p.tv.setHover(hit)
+	p.syncCursor()
+	p.queueRender()
+}
+
+// syncCursor shows the hand pointer over a link or a badge that opens a
+// peek, and the text cursor elsewhere.
+func (p *Pane) syncCursor() {
 	cursor := "text"
-	if hit.url != "" {
+	if p.tv.links.url != "" || p.overBadge && p.pointerIn {
 		cursor = "pointer"
 	}
 	if cursor != p.cursorName {
 		p.widget.SetCursorFromName(cursor)
 		p.cursorName = cursor
 	}
-	p.queueRender()
 }
 
 func sameSpans(a, b []linkSpan) bool {

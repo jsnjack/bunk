@@ -192,17 +192,21 @@ func TestJobVisibility(t *testing.T) {
 		row = &node{a: row, b: &node{pane: p}}
 	}
 	tab.root = &node{a: &node{pane: agent}, b: row}
-	if got := ids(tab.jobBadges(agent)); !slices.Equal(got, []int{4, 5, 6, 7}) {
+	var newest []int
+	for i := 4; i < 4+badges.MaxJobs; i++ {
+		newest = append(newest, i)
+	}
+	if got := ids(tab.jobBadges(agent)); !slices.Equal(got, newest) {
 		t.Errorf("badges %v, want the newest %d", got, badges.MaxJobs)
 	}
 	// The tree's order is not the order the jobs opened in.
 	tree := &node{pane: agent}
-	for _, id := range []int{9, 3, 7, 1, 5, 8} {
+	for _, id := range []int{9, 3, 7, 1, 5, 8, 12, 2, 11, 10} {
 		tree = &node{a: tree, b: &node{pane: mk(id, jobPane{ghost: true})}}
 	}
 	tab.root = tree
-	if got := ids(tab.jobBadges(agent)); !slices.Equal(got, []int{5, 7, 8, 9}) {
-		t.Errorf("badges %v, want 5 7 8 9: the newest, oldest first", got)
+	if got := ids(tab.jobBadges(agent)); !slices.Equal(got, []int{3, 5, 7, 8, 9, 10, 11, 12}) {
+		t.Errorf("badges %v, want 3 5 7 8 9 10 11 12: the newest, oldest first", got)
 	}
 	// A ghost that failed keeps its badge once its pane has closed
 	// (retireGhost), in the order the jobs opened, and counts once while
@@ -210,8 +214,8 @@ func TestJobVisibility(t *testing.T) {
 	failed := mk(6, jobPane{ghost: true, ended: true, exit: 1})
 	failed.job.pane = nil
 	agent.endedJobs = []*jobPane{failed.job}
-	if got := ids(tab.jobBadges(agent)); !slices.Equal(got, []int{6, 7, 8, 9}) {
-		t.Errorf("badges %v, want 6 7 8 9: the failed ghost among the newest", got)
+	if got := ids(tab.jobBadges(agent)); !slices.Equal(got, []int{5, 6, 7, 8, 9, 10, 11, 12}) {
+		t.Errorf("badges %v, want 5 6 7 8 9 10 11 12: the failed ghost among the newest", got)
 	}
 	tab.root = &node{a: &node{pane: agent}, b: &node{pane: failed}}
 	if got := ids(tab.jobBadges(agent)); !slices.Equal(got, []int{6}) {

@@ -16,6 +16,7 @@ import (
 	"github.com/diamondburned/gotk4/pkg/glib/v2"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
 
+	"bunk/internal/badges"
 	"bunk/internal/session"
 )
 
@@ -72,7 +73,10 @@ import (
 //
 //	new-tab [CMD] | close-tab | next-tab | prev-tab | select-tab N (1-based)
 //	split [container] | close-pane | zoom | toggle-jobs | focus left|right|up|down
-//	click-job-badge [N] | peek-button LABEL   (job badges and their peek, jobpeek.go)
+//	click-job-badge [N|tray] | hover-job-badge [N|tray] | peek-button LABEL
+//	                                 click or point at a job's badge or the tray; a button of
+//	                                 the open peek, or the summary of a list row
+//	                                 (jobpeek.go)
 //	fake-container TYPE ID           pretend the focused pane runs in a container
 //	layout bar|rail | rail open|closed | font +|-|0 | menu open|close | menu-item LABEL | menu-check
 //	switcher [filter TEXT|enter|close] | jump
@@ -99,7 +103,7 @@ import (
 //	snap LABEL                       UI state snapshot in --report, clipboard texts read
 //	mark NAME                        frame and allocation counters in --report
 //	dump FILE [WxH] | dump-pane ID FILE   a pane's frame, drawn after the step started
-//	shot FILE [window|chrome|menu]   a widget rendered offscreen through GSK, after the
+//	shot FILE [window|chrome|menu|peek] a widget rendered offscreen through GSK, after the
 //	                                 next frame (panes drawn afresh)
 //	print-size | print-tabs | print-status | print-ui
 func (a *App) runScript(script string) {
@@ -213,7 +217,7 @@ var paneVerbs = map[string]bool{
 	"press": true, "motion": true, "release": true, "click": true, "dclick": true, "wheel": true,
 	"copy": true, "paste": true, "paste-primary": true, "new-tab": true, "split": true, "close-pane": true,
 	"zoom": true, "focus": true, "fake-container": true, "dump": true, "print-size": true,
-	"click-job-badge": true,
+	"click-job-badge": true, "hover-job-badge": true,
 }
 
 // doAction runs one action. Actions that finish later (records, pointer
@@ -404,16 +408,25 @@ func (a *App) doAction(action string, done func()) {
 		a.active.toggleZoom(p)
 	case "toggle-jobs":
 		a.toggleJobs(a.active)
-	case "click-job-badge":
+	case "click-job-badge", "hover-job-badge":
 		// Click the focused pane's job badge for job N (1, the oldest
-		// shown, by default) at its centre, as the pointer would.
-		n := num(0, 1)
+		// shown, by default), or the tray, at its centre, as the pointer
+		// would; or move the pointer over it.
+		tray := len(args) > 0 && args[0] == "tray"
+		n := 0
+		if !tray {
+			n = num(0, 1)
+		}
 		for _, b := range p.badgeLabels {
-			if b.job != n || !b.l.IsVisible() {
+			if b.job != n || tray != (b.role == badges.RoleJobTray) || !b.l.IsVisible() {
 				continue
 			}
 			if r, ok := b.l.ComputeBounds(p.widget); ok {
 				x, y := float64(r.X()+r.Width()/2), float64(r.Y()+r.Height()/2)
+				if verb == "hover-job-badge" {
+					p.mouseMotion(x, y, 0)
+					return
+				}
 				p.mousePress(1, 1, x, y, 0)
 				p.mouseRelease(x, y, 0)
 				return
@@ -841,7 +854,7 @@ func (a *App) scriptStatus(clear bool, arg string) {
 // runs.
 func (a *App) shot(args []string, done func()) error {
 	if len(args) == 0 {
-		return fmt.Errorf("want shot FILE [window|chrome|menu]")
+		return fmt.Errorf("want shot FILE [window|chrome|menu|peek]")
 	}
 	var w gtk.Widgetter = a.win
 	what := "window"
@@ -854,6 +867,11 @@ func (a *App) shot(args []string, done func()) error {
 		w = a.chrome
 	case "menu":
 		w = a.optionsBtn.Popover()
+	case "peek":
+		if a.jobPeek == nil {
+			return fmt.Errorf("no job peek")
+		}
+		w = a.jobPeek.pop
 	default:
 		return fmt.Errorf("unknown widget %q", what)
 	}

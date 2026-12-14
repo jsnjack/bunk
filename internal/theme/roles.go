@@ -20,17 +20,21 @@ var (
 )
 
 // Ink is where a badge colour comes from: an ANSI palette colour of the
-// theme, or a fixed colour. Dim blends it BadgeDim percent toward the
-// theme background.
+// theme, a fixed colour, or the theme's background (Back). Dim blends it
+// BadgeDim percent toward the theme background.
 type Ink struct {
-	ANSI  int // palette index 0-15, or -1 for Fixed
+	ANSI  int // palette index 0-15, or -1 for Fixed or Back
 	Fixed Color
 	Dim   bool
+	// Back is the theme's background: a job's badge is its text on the
+	// pane's own background, so it never looks like the agent's.
+	Back bool
 }
 
 func ansi(i int) Ink    { return Ink{ANSI: i} }
 func dimmed(i int) Ink  { return Ink{ANSI: i, Dim: true} }
 func fixed(c Color) Ink { return Ink{ANSI: -1, Fixed: c} }
+func back() Ink         { return Ink{ANSI: -1, Back: true} }
 
 // BadgeInks returns where the text and background colours of a badge role
 // come from, and whether its text is bold. Theme.Badge resolves them; a
@@ -60,6 +64,16 @@ func BadgeInks(role badges.Role) (fg, bg Ink, bold bool) {
 		return fixed(AgentInk), fixed(AgentNeeds), true
 	case badges.RoleDone:
 		return fixed(AgentInk), fixed(AgentDone), true
+	case badges.RoleJobRunning:
+		return fixed(AgentWorking), back(), false
+	case badges.RoleJobNeeds:
+		return fixed(AgentInk), fixed(AgentNeeds), true
+	case badges.RoleJobDone:
+		return fixed(AgentIdle), back(), false
+	case badges.RoleJobFailed:
+		return fixed(AgentFailed), back(), true
+	case badges.RoleJobTray:
+		return fixed(AgentIdle), fixed(AgentBadge), false
 	}
 	return fixed(Unset), fixed(Unset), false
 }
@@ -67,6 +81,9 @@ func BadgeInks(role badges.Role) (fg, bg Ink, bold bool) {
 // Color resolves i in t.
 func (t Theme) Color(i Ink) Color {
 	c := i.Fixed
+	if i.Back {
+		return t.Background
+	}
 	if i.ANSI >= 0 {
 		c = t.ANSI[i.ANSI]
 	}

@@ -586,13 +586,22 @@ panel gives the panes their width back.
       succeeds sooner never shows, and its pane closes at once; one that
       fails sooner shows at once.
     - `"badges"` (the default): the pane is a `ghost`. The agent's pane shows a badge
-      for it (`Tab.jobBadges`, `badges.Input.Jobs`): `● tests running`,
-      `◐ … needs you`, `✓ … done`, `✕ … failed`. A click on the badge
-      (`jobBadgeAt` in `mousePress`) opens the peek (`jobpeek.go`): a
+      for it (`Tab.jobBadges`, `badges.Input.Jobs`): `● tests 3m`,
+      `◐ … needs you`, `✓ …`, `✕ … failed`, or a count in the tray
+      (docs/badges-and-themes.md). The minutes come from `jobPane.badge`;
+      `watchJobInput` syncs the agent's badges when they change, as its
+      pane may draw nothing for minutes. The pointer is a hand over a job
+      badge or the tray (`Pane.overBadge`, `syncCursor`). A click on the
+      badge (`jobBadgeAt` in `mousePress`) opens the peek (`jobpeek.go`): a
       popover with how the job goes and the last 12 lines of its screen,
       read from the hidden pane's session every 500 ms, with Show pane
       (`pinJob`, which also ends a zoom and shows hidden job panes) and,
-      once the job has ended, Close.
+      once the job has ended, Close. A click on the tray opens the list
+      (`openJobsPeek`): a row per job the badges show or count, in their
+      order (`listJobs`), with its summary, which peeks at that job, the
+      last line of its screen, Show pane and Close, and Close finished
+      below. Rows are rebuilt only when the jobs change, so they do not
+      move while the user reads them.
     - A hidden pane is never laid out, so it would keep the size of its
       split, which halves with each job beside it; a pending or ghost
       pane gets the agent's width and three tenths of its height
@@ -607,7 +616,9 @@ panel gives the panes their width back.
       badge without a pane.
     - The agent's pane shows a badge for each of its jobs that is out of
       sight for any reason but a pending reveal: a ghost, hidden job
-      panes or a zoom. At most `badges.MaxJobs` (4), the newest.
+      panes or a zoom. At most `badges.MaxJobs` (8), the newest. The
+      rail adds a line below the tab's notice (`tabJobs`): the first two
+      jobs that wait or failed by name, the rest counted, `✕ lint  ●2 ✓1`.
     - In both modes, a job that waits for input shows its pane
       (`watchJobInput`): every 250 ms while jobs run, a command that has
       been quiet for the quiet delay (1.5 s) and whose screen waits for
@@ -667,8 +678,11 @@ panel gives the panes their width back.
     leaves it, and that a failure stays; `TestGUIJobBadges` the badge, the
     peek, Show pane, a prompt that shows its pane, a failure that keeps
     its badge but not its pane, a rerun that takes its place, Close, and
-    that the rail draws a ghost's tab as one closed ring. `TestInSight`
-    checks the tree the rail draws.
+    that the rail draws a ghost's tab as one closed ring. `TestGUIJobTray`
+    runs six jobs in a 40-column pane: the failure by name, three running
+    badges and the tray, the hand pointer over it, the list with the
+    failure first and every row's last line, Close finished, and the
+    rail's jobs line. `TestInSight` checks the tree the rail draws.
     `TestJobWaits`, `TestJobVisibility` and `TestLastLines` check the
     rules case by case.
 

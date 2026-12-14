@@ -16,11 +16,13 @@ package main
 
 import (
 	"fmt"
+	"html"
 	"math"
 	"os"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	coreglib "github.com/diamondburned/gotk4/pkg/core/glib"
 	"github.com/diamondburned/gotk4/pkg/gdk/v4"
@@ -44,7 +46,10 @@ func badgeLook(t *theme.Theme, role badges.Role) (fg, bg uint32, bold bool) {
 // badgeClass is the CSS class of a role's colours.
 func badgeClass(role badges.Role) string { return "badge-" + role.String() }
 
-// badgeCSS styles each role's class with its colours in theme t.
+// badgeCSS styles each role's class with its colours in theme t. A job's
+// badge, its text on the pane's background, gets a thin outline in its
+// colour, and the tray one in its own, so the jobs read as badges that
+// are not the agent's.
 func badgeCSS(t *theme.Theme) string {
 	var b strings.Builder
 	for _, r := range badges.Roles {
@@ -54,8 +59,38 @@ func badgeCSS(t *theme.Theme) string {
 			weight = 700
 		}
 		fmt.Fprintf(&b, ".badge.%s { color: #%06x; background: #%06x; font-weight: %d; }\n", badgeClass(r), fg, bg, weight)
+		if a, ok := jobOutline[r]; ok {
+			fmt.Fprintf(&b, ".badge.%s { box-shadow: inset 0 0 0 1px alpha(#%06x, %.2f); }\n", badgeClass(r), fg, a)
+		}
 	}
+	// The tray when it counts a job that needs the user: what is not named
+	// must not go unseen.
+	fmt.Fprintf(&b, ".badge.%s.hot { box-shadow: inset 0 0 0 1px #%06x; }\n", badgeClass(badges.RoleJobTray), theme.AgentNeeds.Hex())
 	return b.String()
+}
+
+// jobOutline is the opacity of the outline of a job's badge, in its text's
+// colour: firmer the more the job needs the user.
+var jobOutline = map[badges.Role]float64{
+	badges.RoleJobRunning: 0.5, badges.RoleJobFailed: 0.65, badges.RoleJobDone: 0.35, badges.RoleJobTray: 0.4,
+}
+
+// trayColor is the colour of a job state's count in the tray, a role of
+// the state's badge: the agent state's colour.
+var trayColor = map[badges.Role]theme.Color{
+	badges.RoleJobNeeds: theme.AgentNeeds, badges.RoleJobFailed: theme.AgentFailed,
+	badges.RoleJobRunning: theme.AgentWorking, badges.RoleJobDone: theme.AgentDone,
+}
+
+// hotTray reports whether tray badge b counts a job that waits for input
+// or failed.
+func hotTray(b badges.Badge) bool {
+	for _, sp := range b.Spans() {
+		if sp.Role == badges.RoleJobNeeds || sp.Role == badges.RoleJobFailed {
+			return true
+		}
+	}
+	return false
 }
 
 // badgeKey is everything the badge row shows; the row changes only when
@@ -78,6 +113,10 @@ type badgeLabel struct {
 	role badges.Role
 	job  int // badges.Badge.Job: which of the pane's jobBadges it shows
 }
+
+// clickable reports whether a click on the badge opens a peek: a job's
+// badge or the tray.
+func (b *badgeLabel) clickable() bool { return b.job > 0 || b.role == badges.RoleJobTray }
 
 // newBadgeRow creates the pane's badge row, empty, in its frame overlay.
 func (p *Pane) newBadgeRow() {
@@ -104,8 +143,9 @@ func (p *Pane) badgeInput() badges.Input {
 	} else if p.tab != nil {
 		var top [badges.MaxJobs]*jobPane
 		n := p.tab.collectJobBadges(p, &top)
+		now := time.Now()
 		for i, j := range top[:n] {
-			in.Jobs[i].State, in.Jobs[i].Title = j.mark()
+			in.Jobs[i] = j.badge(now)
 		}
 	}
 	in.Zoomed = p.tab != nil && p.tab.zoom == p
@@ -192,9 +232,16 @@ func (p *Pane) syncBadges() {
 		}
 		want := row.Badges[i]
 		b.job = want.Job
-		if b.text != want.Text {
+		if b.text != want.Text || (b.role == badges.RoleJobTray) != (want.Role == badges.RoleJobTray) {
 			b.text = want.Text
-			b.l.SetText(want.Text)
+			if want.Role == badges.RoleJobTray {
+				b.l.SetMarkup(trayMarkup(want))
+			} else {
+				b.l.SetText(want.Text)
+				if b.role == badges.RoleJobTray {
+					b.l.SetAttributes(nil) // the tray's colours
+				}
+			}
 			cells := uint(uniseg.StringWidth(want.Text))
 			b.l.SetMinChars(cells)
 			b.l.SetNatChars(cells)
@@ -206,6 +253,13 @@ func (p *Pane) syncBadges() {
 			b.role = want.Role
 			b.l.AddCSSClass(badgeClass(want.Role))
 		}
+		if hot := want.Role == badges.RoleJobTray && hotTray(want); hot != b.l.HasCSSClass("hot") {
+			if hot {
+				b.l.AddCSSClass("hot")
+			} else {
+				b.l.RemoveCSSClass("hot")
+			}
+		}
 		b.l.SetVisible(true)
 	}
 	p.badgeRow.SetMarginEnd(int(math.Round(float64(row.Inset) * k.cellW)))
@@ -213,26 +267,51 @@ func (p *Pane) syncBadges() {
 	p.badgeRow.SetVisible(len(row.Badges) > 0)
 }
 
-// jobBadgeAt returns the job whose badge is at x, y in p's view, and the
-// badge; nil when there is none.
-func (p *Pane) jobBadgeAt(x, y float64) (*jobPane, *gtk.Inscription) {
-	if p.job != nil || p.tab == nil || p.badgeRow == nil || !p.badgeRow.IsVisible() {
-		return nil, nil
+// trayMarkup is the tray badge b as Pango markup: each count in its job
+// state's colour (badges.Badge.Spans, trayColor), the rest in the tray's,
+// which its CSS class gives.
+func trayMarkup(b badges.Badge) string {
+	var s strings.Builder
+	for _, sp := range b.Spans() {
+		text := html.EscapeString(sp.Text)
+		if sp.Role == badges.RoleJobTray {
+			s.WriteString(text)
+			continue
+		}
+		weight := "normal"
+		if sp.Role == badges.RoleJobNeeds || sp.Role == badges.RoleJobFailed {
+			weight = "bold"
+		}
+		fmt.Fprintf(&s, `<span foreground="%s" weight="%s">%s</span>`, trayColor[sp.Role], weight, text)
 	}
-	jobs := p.tab.jobBadges(p)
+	return s.String()
+}
+
+// jobBadgeAt returns the badge at x, y in p's view that a click opens a
+// peek from: a job's badge, with its job, or the tray, with tray set. l
+// is nil when there is none.
+func (p *Pane) jobBadgeAt(x, y float64) (job *jobPane, tray bool, l *gtk.Inscription) {
+	if p.job != nil || p.tab == nil || p.badgeRow == nil || !p.badgeRow.IsVisible() {
+		return nil, false, nil
+	}
 	for _, b := range p.badgeLabels {
-		if b.job < 1 || b.job > len(jobs) || !b.l.IsVisible() {
+		if !b.clickable() || !b.l.IsVisible() {
 			continue
 		}
 		r, ok := b.l.ComputeBounds(p.widget)
-		if !ok {
+		if !ok || x < float64(r.X()) || x >= float64(r.X()+r.Width()) || y < float64(r.Y()) || y >= float64(r.Y()+r.Height()) {
 			continue
 		}
-		if x >= float64(r.X()) && x < float64(r.X()+r.Width()) && y >= float64(r.Y()) && y < float64(r.Y()+r.Height()) {
-			return jobs[b.job-1], b.l
+		if b.job == 0 {
+			return nil, true, b.l
+		}
+		// Only once the pointer is on a job's badge: this runs on every
+		// pointer motion.
+		if jobs := p.tab.jobBadges(p); b.job <= len(jobs) {
+			return jobs[b.job-1], false, b.l
 		}
 	}
-	return nil, nil
+	return nil, false, nil
 }
 
 // badgeFontCSS sets the badges in the terminal font; badgeFontNow is the

@@ -2,8 +2,10 @@ package badges_test
 
 import (
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -287,5 +289,103 @@ func TestWhere(t *testing.T) {
 	}
 	if got := badges.Where("", "", "/home/u/x", ""); got != "/home/u/x" {
 		t.Errorf("Where without a home = %q", got)
+	}
+}
+
+// TestJobLayoutRules checks the jobs over many random states: the row
+// fits; the jobs, when any shows, are one group in which every job is a
+// badge of its own or a count in the tray; a job that waits for input or
+// failed is never only a count unless the tray counts every job; the
+// badges run from what needs the user outward, in the order the jobs
+// started, and the tray comes last.
+func TestJobLayoutRules(t *testing.T) {
+	rng := rand.New(rand.NewPCG(3, 4))
+	states := []session.AgentState{session.AgentNone, session.AgentWorking, session.AgentNeedsYou, session.AgentDone, session.AgentFailed}
+	rank := map[session.AgentState]int{session.AgentNeedsYou: 0, session.AgentFailed: 1, session.AgentWorking: 2, session.AgentDone: 3}
+	for i := range 20000 {
+		in := badges.Input{
+			Agent:   []string{"", "claude", "codex"}[rng.IntN(3)],
+			State:   []session.AgentState{session.AgentNone, session.AgentWorking, session.AgentNeedsYou}[rng.IntN(3)],
+			Notice:  []string{"", "ok", "Running the integration tests", strings.Repeat("n", 90)}[rng.IntN(4)],
+			Process: []string{"", "ssh"}[rng.IntN(2)], SSHHost: "build01",
+			Zoomed: rng.IntN(4) == 0, Flash: []string{"", badges.Copied}[rng.IntN(4)/3],
+			Where: []string{"", "bunk ⎇ master"}[rng.IntN(2)],
+			Width: rng.IntN(140),
+		}
+		for j := range rng.IntN(badges.MaxJobs + 1) {
+			in.Jobs[j] = badges.Job{State: states[rng.IntN(len(states))], Title: []string{"", "lint", "unit tests", "テスト"}[rng.IntN(4)], Minutes: rng.IntN(130)}
+		}
+		name := fmt.Sprintf("%d %+v", i, in)
+		row := badges.Layout(in)
+		if cells := row.Cells(); cells > max(0, in.Width-row.Inset) {
+			t.Fatalf("%s: %d cells overflow: %q", name, cells, row.Badges)
+		}
+		first, last, trays := -1, -1, 0
+		own := map[int]bool{}
+		counted := map[session.AgentState]int{}
+		prev := [2]int{-1, -1}
+		for k, b := range row.Badges {
+			isJob := b.Job > 0 || b.Role == badges.RoleJobTray
+			if !isJob {
+				continue
+			}
+			if first < 0 {
+				first = k
+			}
+			if last >= 0 && last != k-1 {
+				t.Fatalf("%s: the jobs are not one group: %q", name, row.Badges)
+			}
+			last = k
+			if b.Role == badges.RoleJobTray {
+				trays++
+				for _, sp := range b.Spans() {
+					st, n := session.AgentNone, 0
+					for _, s := range []session.AgentState{session.AgentNeedsYou, session.AgentFailed, session.AgentWorking, session.AgentDone} {
+						if dot, _, role, _ := badges.JobLook(s); sp.Role == role {
+							st = s
+							n, _ = strconv.Atoi(strings.TrimPrefix(sp.Text, dot))
+						}
+					}
+					if st != session.AgentNone {
+						counted[st] += n
+					}
+				}
+				continue
+			}
+			if trays > 0 {
+				t.Fatalf("%s: a job badge after the tray: %q", name, row.Badges)
+			}
+			j := in.Jobs[b.Job-1]
+			if _, _, role, _ := badges.JobLook(j.State); role != b.Role {
+				t.Fatalf("%s: job %d badge %q has role %s", name, b.Job, b.Text, b.Role)
+			}
+			if at := [2]int{rank[j.State], b.Job}; at[0] < prev[0] || at[0] == prev[0] && at[1] < prev[1] {
+				t.Fatalf("%s: job badges out of order: %q", name, row.Badges)
+			} else {
+				prev = at
+			}
+			own[b.Job-1] = true
+		}
+		if trays > 1 {
+			t.Fatalf("%s: %d trays", name, trays)
+		}
+		if first < 0 {
+			continue
+		}
+		left := map[session.AgentState]int{}
+		urgentCounted := false
+		for j, job := range in.Jobs {
+			if job.State == session.AgentNone || own[j] {
+				continue
+			}
+			left[job.State]++
+			urgentCounted = urgentCounted || job.State == session.AgentNeedsYou || job.State == session.AgentFailed
+		}
+		if !maps.Equal(left, counted) {
+			t.Fatalf("%s: tray counts %v, want %v: %q", name, counted, left, row.Badges)
+		}
+		if urgentCounted && len(own) > 0 {
+			t.Fatalf("%s: a job that needs the user is only a count: %q", name, row.Badges)
+		}
 	}
 }

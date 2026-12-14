@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"bunk/internal/alert"
 	"bunk/internal/badges"
@@ -70,6 +71,9 @@ func ghostJobs(p *Pane, jobs [badges.MaxJobs]badges.Job) *node {
 			ended: j.State == session.AgentDone || j.State == session.AgentFailed}
 		if j.State == session.AgentFailed {
 			jp.exit = 1
+		}
+		if j.Minutes > 0 { // half a minute more, so the minutes do not change mid-test
+			jp.start = time.Now().Add(-time.Duration(j.Minutes)*time.Minute - 30*time.Second)
 		}
 		jp.pane = &Pane{tab: p.tab, job: jp}
 		root = &node{a: root, b: &node{pane: jp.pane}}

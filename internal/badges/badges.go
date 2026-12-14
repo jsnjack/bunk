@@ -23,21 +23,26 @@ type Role uint8
 // Badge roles. Each kind of badge has its own; the agent badge has one per
 // state and the context badge one per colour it can take.
 const (
-	RoleNone      Role = iota
-	RolePass           // keyboard passthrough
-	RoleScroll         // lines scrolled back
-	RoleWorking        // agent working
-	RoleIdle           // agent idle
-	RoleNeedsYou       // agent needs the user
-	RoleDone           // agent reported a finished turn
-	RoleFailed         // agent's command failed
-	RoleSudo           // context: sudo or su in the foreground
-	RoleSSH            // context: ssh in the foreground
-	RoleContainer      // context: a container, no ssh, sudo or su
-	RoleMosh           // context: mosh outside a container
-	RoleZoom           // the pane is zoomed
-	RoleFlash          // a short message, such as Copied
-	RoleWhere          // where an agent or a full-screen program works
+	RoleNone       Role = iota
+	RolePass            // keyboard passthrough
+	RoleScroll          // lines scrolled back
+	RoleWorking         // agent working
+	RoleIdle            // agent idle
+	RoleNeedsYou        // agent needs the user
+	RoleDone            // agent reported a finished turn
+	RoleFailed          // agent's command failed
+	RoleSudo            // context: sudo or su in the foreground
+	RoleSSH             // context: ssh in the foreground
+	RoleContainer       // context: a container, no ssh, sudo or su
+	RoleMosh            // context: mosh outside a container
+	RoleZoom            // the pane is zoomed
+	RoleFlash           // a short message, such as Copied
+	RoleWhere           // where an agent or a full-screen program works
+	RoleJobRunning      // a job the agent runs (Input.Jobs), running
+	RoleJobNeeds        // a job waiting for input
+	RoleJobDone         // a job that succeeded
+	RoleJobFailed       // a job that failed
+	RoleJobTray         // the jobs that do not fit, counted by state
 )
 
 var roleNames = [...]string{
@@ -46,11 +51,14 @@ var roleNames = [...]string{
 	RoleDone: "agent-done", RoleFailed: "agent-failed",
 	RoleSudo: "sudo", RoleSSH: "ssh", RoleContainer: "container", RoleMosh: "mosh",
 	RoleZoom: "zoom", RoleFlash: "flash", RoleWhere: "where",
+	RoleJobRunning: "job-running", RoleJobNeeds: "job-needs", RoleJobDone: "job-done", RoleJobFailed: "job-failed",
+	RoleJobTray: "job-tray",
 }
 
 // Roles lists every role a badge can have.
 var Roles = []Role{RolePass, RoleScroll, RoleWorking, RoleIdle, RoleNeedsYou, RoleDone, RoleFailed,
-	RoleSudo, RoleSSH, RoleContainer, RoleMosh, RoleZoom, RoleFlash, RoleWhere}
+	RoleSudo, RoleSSH, RoleContainer, RoleMosh, RoleZoom, RoleFlash, RoleWhere,
+	RoleJobRunning, RoleJobNeeds, RoleJobDone, RoleJobFailed, RoleJobTray}
 
 // String returns the role's name, such as "pass" or "agent-needs".
 func (r Role) String() string {
@@ -79,10 +87,10 @@ func (r Role) AgentState() (session.AgentState, bool) {
 }
 
 // CommandLook returns the dot and the label that show a command mark's
-// state (alert.Mark) or a job's (Input.Jobs), and the badge's role: an
-// agent state's dot and colours, labelled "running", "done", "failed" and,
-// for a job waiting for input, "needs you". ok is false for other states:
-// no command badge.
+// state (alert.Mark), and the badge's role: an agent state's dot and
+// colours, labelled "running", "done", "failed" and, for a command waiting
+// for input, "needs you". ok is false for other states: no command badge.
+// A job's badge looks different (JobLook).
 func CommandLook(state session.AgentState) (dot, label string, role Role, ok bool) {
 	switch state {
 	case session.AgentWorking:
@@ -90,6 +98,25 @@ func CommandLook(state session.AgentState) (dot, label string, role Role, ok boo
 		return dot, "running", role, ok
 	case session.AgentDone, session.AgentFailed, session.AgentNeedsYou:
 		return AgentLook(state)
+	}
+	return "", "", RoleNone, false
+}
+
+// JobLook returns the dot and the label that show a job's state
+// (Input.Jobs), and its badge's role. A job has roles of its own, so it
+// never looks like its agent: running, done and failed jobs are coloured
+// text on the pane's background, and only one waiting for input is
+// filled, as an agent that needs you is. ok is false for other states.
+func JobLook(state session.AgentState) (dot, label string, role Role, ok bool) {
+	switch state {
+	case session.AgentWorking:
+		return "●", "running", RoleJobRunning, true
+	case session.AgentNeedsYou:
+		return "◐", "needs you", RoleJobNeeds, true
+	case session.AgentDone:
+		return "✓", "done", RoleJobDone, true
+	case session.AgentFailed:
+		return "✕", "failed", RoleJobFailed, true
 	}
 	return "", "", RoleNone, false
 }
@@ -124,6 +151,8 @@ const (
 	minNoticeCells = 8
 	// minWhereCells is the narrowest where badge text worth showing.
 	minWhereCells = 8
+	// noticeKeep is how much of the notice the jobs leave room for.
+	noticeKeep = 24
 )
 
 // Input is the state of one pane that its badges show.
@@ -152,20 +181,23 @@ type Input struct {
 	AltScreen bool // the program draws on the alternate screen (vim, btop)
 	Width     int  // the pane's width in cells, its scrollbar column included
 	// Jobs are commands the pane's agent runs that show no pane of their
-	// own (bunk-gui's job panes): a badge each, after the context badge.
-	// An entry with State AgentNone is empty.
+	// own (bunk-gui's job panes), in the order they started: a badge
+	// each after the context badge, or a count in the tray (Layout). An
+	// entry with State AgentNone is empty.
 	Jobs [MaxJobs]Job
 }
 
-// MaxJobs is how many job badges a pane shows.
-const MaxJobs = 4
+// MaxJobs is how many jobs a pane's badges count.
+const MaxJobs = 8
 
 // Job is a command an agent runs, as its badge shows it: its title and
 // AgentWorking while it runs, AgentNeedsYou while it waits for input, then
-// AgentDone or AgentFailed.
+// AgentDone or AgentFailed. Minutes is how long it has run, in whole
+// minutes; a running job's badge shows it in place of "running".
 type Job struct {
-	State session.AgentState
-	Title string
+	State   session.AgentState
+	Title   string
+	Minutes int
 }
 
 // Badge is one badge as drawn. Text includes the padding spaces at both
@@ -174,8 +206,48 @@ type Badge struct {
 	Text string
 	Role Role
 	// Job is 1 + the index in Input.Jobs of the job a job badge shows; 0
-	// for the other badges.
+	// for the other badges, the tray included.
 	Job int
+}
+
+// Span is a run of a badge's text in one role's colours.
+type Span struct {
+	Text string
+	Role Role
+}
+
+// Spans splits b into the runs a front end colours: the whole badge for
+// most badges; for the tray, each count in its job state's colours and
+// the rest in the tray's.
+func (b Badge) Spans() []Span {
+	if b.Role != RoleJobTray {
+		return []Span{{b.Text, b.Role}}
+	}
+	var out []Span
+	add := func(text string, role Role) {
+		if n := len(out); n > 0 && out[n-1].Role == role {
+			out[n-1].Text += text
+			return
+		}
+		out = append(out, Span{text, role})
+	}
+	for rest := b.Text; rest != ""; {
+		tok, after, cut := strings.Cut(rest, " ")
+		role := RoleJobTray
+		for _, st := range jobOrder {
+			if dot, _, r, _ := JobLook(st); tok != "" && strings.HasPrefix(tok, dot) {
+				role = r
+			}
+		}
+		if tok != "" {
+			add(tok, role)
+		}
+		if cut {
+			add(" ", RoleJobTray)
+		}
+		rest = after
+	}
+	return out
 }
 
 // String is the badge's text, then its role and job when it has them,
@@ -221,7 +293,8 @@ type candidate struct {
 //	● claude working  the agent, its state, then its notice when there is room;
 //	                  without an agent, a command mark: ● make running, ✓ make done
 //	⬡ box · ⇄ host    container, ssh or mosh host, sudo or su
-//	● tests running   a job the agent runs without a pane of its own, one each
+//	✕ lint ● tests 2m the jobs the agent runs without a pane of their own
+//	●2 ✓1             the tray: the jobs that do not fit, counted by state
 //	bunk ⎇ main       where an agent or a full-screen program works
 //	ZOOM              the pane is zoomed
 //	COPIED            a flash message
@@ -229,10 +302,16 @@ type candidate struct {
 // A badge that does not fit hides itself and every badge after it, except
 // the where badge: it takes what room the others leave, cut to fit, and
 // gives up alone. The agent badge drops the agent's name, then its label,
-// before it gives up; a job badge drops its label, then its title. The
-// where badge, then the notice, take the room left
-// over, up to two thirds of the row, so the pane's own top line stays
+// before it gives up. The where badge, then the notice, take the room
+// left over, up to two thirds of the row, so the pane's own top line stays
 // partly visible.
+//
+// Jobs fit as a group (layJobs): those waiting for input and those that
+// failed come first, beside the agent and by name, then running jobs, then
+// done ones; whatever does not fit is counted in the tray, so no job
+// disappears. The jobs leave the notice up to noticeKeep cells before
+// they show more than the tray, and they give that room up before a job
+// that needs the user loses its title.
 func Layout(in Input) Row {
 	var cands []candidate
 	add := func(role Role, forms ...string) {
@@ -261,35 +340,54 @@ func Layout(in Input) Row {
 	if text, role := contextBadge(in); text != "" {
 		add(role, text)
 	}
-	for i, j := range in.Jobs {
-		if dot, label, role, ok := CommandLook(j.State); ok {
-			forms := []string{" " + dot + " " + label + " ", " " + dot + " "}
-			if j.Title != "" {
-				forms = []string{" " + dot + " " + j.Title + " " + label + " ", " " + dot + " " + j.Title + " ", " " + dot + " "}
-			}
-			add(role, forms...)
-			cands[len(cands)-1].job = i + 1
-		}
-	}
-	whereAt := len(cands) // the where badge goes after the badges so far
+	jobsAt := len(cands) // the jobs go after the badges so far
 	if in.Zoomed {
 		add(RoleZoom, " ZOOM ")
 	}
 	if in.Flash != "" {
 		add(RoleFlash, " "+in.Flash+" ")
 	}
+	jobs := jobCands(in.Jobs)
 
 	var row Row
 	if in.ScrollOffset > 0 {
 		row.Inset = 1
 	}
 	where := in.Where != "" && (in.Agent != "" && in.State != session.AgentNone || in.AltScreen)
-	if len(cands) == 0 && !where {
+	if len(cands) == 0 && len(jobs) == 0 && !where {
 		return row
 	}
 	room := in.Width - row.Inset
 	used := 0
-	for _, c := range cands {
+	whereAt := -1 // where the where badge goes: after the jobs, once they all fit
+	keep := 0     // the notice's room that the jobs leave
+	for i := 0; i <= len(cands); i++ {
+		if i == jobsAt {
+			if agentAt >= 0 && agentAt < len(row.Badges) && in.Notice != "" && row.Badges[agentAt].Text == cands[agentAt].forms[0] {
+				keep = max(min(uniseg.StringWidth(in.Notice), noticeKeep), minNoticeCells) + uniseg.StringWidth(noticeSep)
+			}
+			if len(jobs) > 0 {
+				// The badges after the jobs, such as ZOOM, keep their room.
+				tail := 0
+				for _, c := range cands[jobsAt:] {
+					tail += uniseg.StringWidth(c.forms[len(c.forms)-1])
+				}
+				if used+tail > room {
+					tail = 0
+				}
+				placed, w, ok := layJobs(jobs, room-used-tail, keep)
+				if !ok {
+					break
+				}
+				row.Badges = append(row.Badges, placed...)
+				used += w
+			}
+			whereAt = len(row.Badges)
+		}
+		if i == len(cands) {
+			break
+		}
+		c := cands[i]
 		text := ""
 		for _, f := range c.forms {
 			if used+uniseg.StringWidth(f) <= room {
@@ -303,7 +401,7 @@ func Layout(in Input) Row {
 		row.Badges = append(row.Badges, Badge{Text: text, Role: c.role, Job: c.job})
 		used += uniseg.StringWidth(text)
 	}
-	if where && len(row.Badges) >= whereAt {
+	if where && whereAt >= 0 {
 		if spare := max(used, room*2/3) - used - 2; spare >= minWhereCells || spare >= uniseg.StringWidth(in.Where) {
 			text := " " + fitCells(in.Where, spare) + " "
 			row.Badges = slices.Insert(row.Badges, whereAt, Badge{Text: text, Role: RoleWhere})
@@ -313,12 +411,169 @@ func Layout(in Input) Row {
 
 	if agentAt >= 0 && agentAt < len(row.Badges) && in.Notice != "" && row.Badges[agentAt].Text == cands[agentAt].forms[0] {
 		spare := max(used, room*2/3) - used - uniseg.StringWidth(noticeSep)
+		if keep > 0 && len(jobs) > 0 {
+			spare = min(max(spare, keep-uniseg.StringWidth(noticeSep)), room-used-uniseg.StringWidth(noticeSep))
+		}
 		if spare >= minNoticeCells {
 			b := &row.Badges[agentAt]
 			b.Text = strings.TrimSuffix(b.Text, " ") + noticeSep + fitCells(in.Notice, spare) + " "
 		}
 	}
 	return row
+}
+
+// jobOrder is the order of the job states in the row, from the agent
+// outward, and in the tray: what needs the user first.
+var jobOrder = [...]session.AgentState{session.AgentNeedsYou, session.AgentFailed, session.AgentWorking, session.AgentDone}
+
+// jobCand is a job before fitting: its index in Input.Jobs, its forms
+// (widest, with the title, the dot alone) and its role.
+type jobCand struct {
+	i     int
+	state session.AgentState
+	forms [3]string
+	role  Role
+}
+
+// urgent reports whether the job needs the user: it waits for input or
+// failed.
+func (c jobCand) urgent() bool {
+	return c.state == session.AgentNeedsYou || c.state == session.AgentFailed
+}
+
+// jobCands returns the jobs of jobs, in jobOrder and then in the order
+// they started. The widest form of a running job shows how long it has
+// run, of one waiting for input "needs you", of a failed one "failed".
+func jobCands(jobs [MaxJobs]Job) []jobCand {
+	var out []jobCand
+	for _, st := range jobOrder {
+		for i, j := range jobs {
+			if j.State != st {
+				continue
+			}
+			dot, label, role, _ := JobLook(st)
+			name, extra := j.Title, ""
+			switch {
+			case name == "":
+				name = label
+			case st == session.AgentNeedsYou || st == session.AgentFailed:
+				extra = " " + label
+			}
+			if st == session.AgentWorking && j.Minutes > 0 {
+				extra = " " + minutes(j.Minutes)
+			}
+			out = append(out, jobCand{i: i, state: st, role: role, forms: [3]string{
+				" " + dot + " " + name + extra + " ", " " + dot + " " + name + " ", " " + dot + " "}})
+		}
+	}
+	return out
+}
+
+// minutes is how long a job has run as its badge shows it: 5m, or 2h
+// from an hour on.
+func minutes(m int) string {
+	if m < 60 {
+		return strconv.Itoa(m) + "m"
+	}
+	return strconv.Itoa(m/60) + "h"
+}
+
+// trayText is the tray's text for jobs: a count for each state in
+// jobOrder, after "jobs" when word is set, such as " ✕1 ●2 ✓1 ".
+func trayText(jobs []jobCand, word bool) string {
+	var b strings.Builder
+	b.WriteString(" ")
+	if word {
+		b.WriteString("jobs ")
+	}
+	for _, st := range jobOrder {
+		n := 0
+		for _, c := range jobs {
+			if c.state == st {
+				n++
+			}
+		}
+		if n > 0 {
+			dot, _, _, _ := JobLook(st)
+			b.WriteString(dot + strconv.Itoa(n) + " ")
+		}
+	}
+	return b.String()
+}
+
+// layJobs fits the jobs into room cells, keep of them left for the
+// notice where it can, and returns their badges, right to left, and the
+// cells they take. ok is false when not even the tray fits.
+//
+// The jobs that need the user get a badge each, by title, then by dot
+// alone; the others get one by title while they fit, the rest a count in
+// the tray. Room left over widens the badges, those that need the user
+// first. When no badge fits beside the tray, the tray counts every job.
+func layJobs(jobs []jobCand, room, keep int) (out []Badge, used int, ok bool) {
+	var urgent, calm []jobCand
+	for _, c := range jobs {
+		if c.urgent() {
+			urgent = append(urgent, c)
+		} else {
+			calm = append(calm, c)
+		}
+	}
+	width := func(cs []jobCand, form int) int {
+		n := 0
+		for _, c := range cs {
+			n += uniseg.StringWidth(c.forms[form])
+		}
+		return n
+	}
+	tray := func(cs []jobCand) int {
+		if len(cs) == 0 {
+			return 0
+		}
+		return uniseg.StringWidth(trayText(cs, false))
+	}
+	form, shown, reserve, cost := -1, 0, 0, 0
+plan:
+	for _, f := range []int{1, 2} {
+		for _, r := range []int{keep, min(keep, minNoticeCells+uniseg.StringWidth(noticeSep)), 0} {
+			for k := len(calm); k >= 0; k-- {
+				if c := width(urgent, f) + width(calm[:k], 1) + tray(calm[k:]); c+r <= room {
+					form, shown, reserve, cost = f, k, r, c
+					break plan
+				}
+			}
+		}
+	}
+	if form < 0 {
+		for _, word := range []bool{true, false} {
+			if t := trayText(jobs, word); uniseg.StringWidth(t) <= room {
+				return []Badge{{Text: t, Role: RoleJobTray}}, uniseg.StringWidth(t), true
+			}
+		}
+		return nil, 0, false
+	}
+	placed := append(slices.Clone(urgent), calm[:shown]...)
+	forms := make([]int, len(placed))
+	for i, c := range placed {
+		forms[i] = 1
+		if c.urgent() {
+			forms[i] = form
+		}
+	}
+	for i, c := range placed {
+		for f := 0; f < forms[i]; f++ {
+			if d := uniseg.StringWidth(c.forms[f]) - uniseg.StringWidth(c.forms[forms[i]]); cost+d+reserve <= room {
+				forms[i], cost = f, cost+d
+				break
+			}
+		}
+	}
+	for i, c := range placed {
+		out = append(out, Badge{Text: c.forms[forms[i]], Role: c.role, Job: c.i + 1})
+	}
+	if rest := calm[shown:]; len(rest) > 0 {
+		out = append(out, Badge{Text: trayText(rest, false), Role: RoleJobTray})
+	}
+	return out, cost, true
 }
 
 // Place is where a pane's program runs, as its context badge names it: a

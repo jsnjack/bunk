@@ -443,8 +443,12 @@ func (p *Pane) mousePress(button uint, n int, x, y float64, state gdk.ModifierTy
 	if button == 1 && p.grabThumb(x, y) {
 		return
 	}
-	if job, at := p.jobBadgeAt(x, y); job != nil && button == 1 && n == 1 {
-		p.app.openJobPeek(job, at) // jobpeek.go
+	if job, tray, at := p.jobBadgeAt(x, y); at != nil && button == 1 && n == 1 {
+		if tray {
+			p.app.openJobsPeek(p, at) // jobpeek.go
+		} else {
+			p.app.openJobPeek(job, at)
+		}
 		return
 	}
 	mode := p.mouseMode()

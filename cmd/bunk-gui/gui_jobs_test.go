@@ -261,7 +261,7 @@ func TestGUIJobBadges(t *testing.T) {
 			"wait tabs.#=1 focused.line=$",
 			"type " + run + `held -- sh -c 'echo held-line; until [ -e "$STOP" ]; do sleep 0.1; done' &\r`,
 			// The agent gets the job's output as text, past its prompt.
-			`wait pane.1.job.ghost=true pane.1.visible=false pane.0.badge_row~"held running" pane.0.screen~held-line`,
+			`wait pane.1.job.ghost=true pane.1.visible=false pane.0.badge_row~"● held " pane.0.screen~held-line`,
 			"sleep 1500ms",
 			"wait pane.1.visible=false",
 			"snap ghost",
@@ -311,8 +311,8 @@ func TestGUIJobBadges(t *testing.T) {
 				job = &p.Badges[i]
 			}
 		}
-		if job == nil || job.Role != "agent-working" {
-			t.Errorf("agent pane's badges %+v: want a working job badge", p.Badges)
+		if job == nil || job.Role != "job-running" {
+			t.Errorf("agent pane's badges %+v: want a running job badge", p.Badges)
 		}
 	}
 	if tr := treeString(ghost.Tree); tr != "v(0,1)" {
@@ -335,6 +335,51 @@ func TestGUIJobBadges(t *testing.T) {
 		}
 		if len(jobs) != 1 || !strings.Contains(jobs[0], "bad failed") {
 			t.Errorf("agent pane's job badges after a rerun %q: want one, bad failed", jobs)
+		}
+	}
+}
+
+// TestGUIJobTray runs more jobs than a narrow pane has room for: the one
+// that failed keeps its badge beside the agent, three running ones theirs,
+// and the tray counts the rest, with the hand pointer over it. The tray
+// opens the list of every job, the failed one first; Close finished there
+// drops it. The rail names the failure and counts the rest.
+func TestGUIJobTray(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	root := filepath.Join(dir, "bunk-gui", "jobs")
+	g := runGUI(t, scenario{
+		cost: 2,
+		args: []string{"--size", "40x16", "--job-delays", "1s,1s,300ms"},
+		env:  []string{"BUNK_GUI_JOBS_DIR=" + root, "BUNK_GUI_BIN=" + guiBinary(t), "STOP=" + filepath.Join(dir, "stop")},
+		script: []string{
+			"wait tabs.#=1 focused.line=$",
+			`type for i in 1 2 3 4 5; do "$BUNK_GUI_BIN" run --title job$i -- sh -c 'echo line-$0; until [ -e "$STOP" ]; do sleep 0.1; done' $i & done\r`,
+			`type "$BUNK_GUI_BIN" run --title bad -- sh -c 'echo bad-line; exit 2'\r`,
+			// 40 cells: the failure by name, three running jobs, the tray.
+			`wait pane.0.badges.#=5 pane.0.badges.0.text=" ✕ bad " pane.0.badges.4.role=job-tray pane.0.badges.4.text=" ●2 "`,
+			`wait tab.1.jobs="✕ bad  ●5"`,
+			"hover-job-badge tray",
+			"wait pane.0.cursor=pointer",
+			"snap tray",
+			"click-job-badge tray",
+			`wait job_peek.job=0 job_peek.head="6 jobs" job_peek.list.#=6 job_peek.list.0.text~"bad · exit 2" job_peek.list.0.close=true`,
+			`wait job_peek.list.1.text~"· running" job_peek.list.1.last~line- job_peek.list.1.close=false job_peek.close_finished=true`,
+			"snap list", "shot tray.png", "shot list.png peek",
+			"peek-button Close finished",
+			`wait job_peek=null pane.0.badges.#=5 tab.1.jobs="●5"`,
+			`type touch "$STOP"\r`,
+			"wait tab.1.panes.#=1 pane.0.badges.#=0",
+			"quit",
+		},
+	})
+	list := g.snap("list")
+	if pk := list.JobPeek; pk == nil || len(pk.List) != 6 {
+		t.Fatalf("job list %+v: want six rows", pk)
+	}
+	for i, r := range list.JobPeek.List[1:] {
+		if !strings.HasPrefix(r.Text, "● job") || r.Close || !r.Show {
+			t.Errorf("row %d %+v: want a running job with Show pane, no Close", i+1, r)
 		}
 	}
 }

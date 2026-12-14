@@ -44,8 +44,33 @@ the code.
     draw every case, so the front ends cannot drift apart. The one
     exception is job badges (`Input.Jobs`, one per job an agent runs with
     `bunk-gui run` that shows no pane): bunk's TUI runs no jobs, so its
-    parity test skips the cases that have them (`Case.HasJobs`). They use
-    the command mark's roles, which both front ends draw.
+    parity test skips the cases that have them (`Case.HasJobs`). Their
+    roles (`RoleJobRunning`, `RoleJobNeeds`, `RoleJobDone`,
+    `RoleJobFailed`, `RoleJobTray`) still have looks in both front ends,
+    which `TestBadgeLooksTUI` and `TestBadgeLooksGUI` check; the theme
+    oracle predates them and skips them.
+  - Job badges are a group laid out together (`layJobs`), between the
+    context badge and ZOOM, from the agent outward: jobs that wait for
+    input, failed, running, done, each in the order they started. A
+    running job's widest form shows its minutes (`● tests 3m`, `2h` from
+    an hour) in place of `running`; one that waits or failed says so
+    (`◐ npm install needs you`, `✕ lint failed`); a done one only its
+    title. Every job is a badge or a count in the tray (`RoleJobTray`,
+    `●2 ✓1`, which `Badge.Spans` splits into per-state colours). The
+    plan: the jobs that need the user by title, else by dot alone; then
+    the notice's room (up to 24 cells, then the 8 it needs, then none);
+    then as many calm jobs by title as fit, the rest in the tray. Room
+    left widens the badges, those that need the user first. When not
+    even that fits, the tray counts every job. `TestJobLayoutRules` checks
+    over random states that the row fits, the jobs are one group, every
+    job is a badge or a count, nothing that needs the user is only a
+    count beside other job badges, and the order holds.
+  - A job's look is its text on the pane's background (`theme.Ink.Back`),
+    blue running, grey done, bold red failed, with a thin outline of its
+    colour in bunk-gui; one that waits for input is filled amber like an
+    agent that needs you. The tray is grey on the agent badge's grey, its
+    counts in their states' colours, outlined amber while it counts a job
+    that needs the user.
   - bunk-gui draws the badges as GtkInscriptions in the terminal font, over
     the pane's texture. A badge change draws no pane frame. The row syncs
     after each frame and on status, passthrough, zoom, find and flash events.

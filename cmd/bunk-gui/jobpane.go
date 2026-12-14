@@ -109,6 +109,9 @@ type jobPane struct {
 	// (Pane.outLast).
 	waiting bool
 	checked int64
+	// minutes is how long the job had run when watchJobInput last synced
+	// its agent's badges.
+	minutes int
 	// closeGen is bumped by each closing timer, so an older one leaves the
 	// pane alone.
 	closeGen int
@@ -437,12 +440,20 @@ func (a *App) watchJobInput() {
 	a.jobsPolling = true
 	coreglib.TimeoutAdd(jobPollMs, func() bool {
 		running := false
+		now := time.Now()
 		for _, p := range a.panes {
 			if a.finished || p == nil || p.removeOnce || p.job == nil || p.job.ended {
 				continue
 			}
 			running = true
 			a.checkJobInput(p)
+			// A badge's minutes go on while its agent's pane draws nothing.
+			if m := p.job.badge(now).Minutes; m != p.job.minutes {
+				p.job.minutes = m
+				if o := p.job.owner; o != nil && !o.removeOnce {
+					o.syncBadges()
+				}
+			}
 		}
 		a.jobsPolling = running
 		return running
@@ -747,6 +758,16 @@ func (a *App) jobEnded(p *Pane) {
 
 // mark is the command badge of a job pane: the job's title and state.
 func (j *jobPane) mark() (session.AgentState, string) { return j.state(), j.title }
+
+// badge is the job as its badge shows it at now: its state, title and,
+// while it runs, the whole minutes since it started.
+func (j *jobPane) badge(now time.Time) badges.Job {
+	b := badges.Job{State: j.state(), Title: j.title}
+	if b.State == session.AgentWorking && !j.start.IsZero() {
+		b.Minutes = int(now.Sub(j.start) / time.Minute)
+	}
+	return b
+}
 
 // state is how the job goes: running, needs you while it waits for input,
 // then done or failed.

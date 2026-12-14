@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"html"
 	"log/slog"
 	"math"
 	"os"
@@ -65,6 +66,7 @@ entry.findentry { min-height: 30px; background: #131416; color: #e6e8eb; }
 .more { font-size: 12px; color: #9aa0a8; }
 .loc { font-family: "Noto Sans Mono", monospace; font-size: 12px; color: #c7b8ff; }
 .notice { font-size: 12px; color: #ffb454; }
+.jobs { font-family: "Noto Sans Mono", monospace; font-size: 12px; }
 button.raildot { background: none; box-shadow: none; border: none; padding: 0; min-width: 40px; min-height: 40px;
 	border-radius: 8px; font-size: 16px; }
 button.raildot.active { background: #3a3f48; }
@@ -261,6 +263,9 @@ type tabInfo struct {
 	arcs               []ringArc
 	tooltip, accessKey string
 	progress           session.Progress // OSC 9;4 of its panes (tabProgress)
+	// jobs sums up the jobs its agents' badges show (tabJobs), such as
+	// "✕ lint  ●2 ✓1"; jobsMarkup is the same in their colours.
+	jobs, jobsMarkup string
 }
 
 func (a *App) tabInfos() []tabInfo {
@@ -276,6 +281,7 @@ func (a *App) tabInfos() []tabInfo {
 		}
 		st := p.status()
 		in := tabInfo{t: t, index: i, st: st, state: st.State, notice: st.Notice, active: t == a.active, name: t.name}
+		in.jobs, in.jobsMarkup = tabJobs(t)
 		// The rail shows the panes in sight: a job pane that waits to show,
 		// or one the user hid, is a badge on its agent's pane, not a split.
 		in.tree = t.inSight()
@@ -770,6 +776,7 @@ func (a *App) refreshChrome() {
 	key.WriteString(a.settings.RailStyle)
 	for _, in := range infos {
 		fmt.Fprintf(&key, "%p|%s|%v|%s|%d|%s|%s|%d|%s|%s|%s|%s|%s|%v|%v|%v|%v\x00", in.t, in.look, in.arcs, in.paneMap, in.panes, in.name, in.agent, in.more, in.repo, in.path, in.loc, in.notice, in.tooltip, in.active, in.needs, in.pass, in.progress)
+		key.WriteString(in.jobs)
 	}
 	if key.String() == a.chromeKey {
 		return
@@ -1002,6 +1009,9 @@ func (a *App) railRow(in tabInfo) tabItem {
 	if in.notice != "" {
 		add(in.notice, "notice")
 	}
+	if in.jobs != "" {
+		add("", "jobs").SetMarkup(in.jobsMarkup)
+	}
 	if in.progress.State != session.ProgressNone {
 		bar := progressBar(in.progress)
 		bar.SetMarginStart(22)
@@ -1022,6 +1032,74 @@ func (a *App) railRow(in tabInfo) tabItem {
 	cl.ConnectClicked(func() { a.closeTab(t) })
 	row.Append(cl)
 	return tabItem{row, cl}
+}
+
+// railJobsNamed is how many jobs that need the user the rail names; it
+// counts the rest.
+const railJobsNamed = 2
+
+// tabJobs sums up the jobs that t's agents' badges show, for the rail: the
+// first railJobsNamed that wait for input or failed by name, then a count
+// of the rest for each state, as the tray counts them: "◐ npm install
+// ✕ lint  ●2 ✓1". markup is the same in the tray's colours (trayColor);
+// both are "" without jobs.
+func tabJobs(t *Tab) (text, markup string) {
+	var jobs []*jobPane
+	for _, p := range t.panes() {
+		if p.job == nil && !p.removeOnce {
+			jobs = append(jobs, t.jobBadges(p)...)
+		}
+	}
+	if len(jobs) == 0 {
+		return "", ""
+	}
+	order := []session.AgentState{session.AgentNeedsYou, session.AgentFailed, session.AgentWorking, session.AgentDone}
+	var plain, marked []string
+	put := func(st session.AgentState, s string) {
+		plain = append(plain, s)
+		weight := "normal"
+		if st == session.AgentNeedsYou || st == session.AgentFailed {
+			weight = "bold"
+		}
+		_, _, role, _ := badges.JobLook(st)
+		marked = append(marked, fmt.Sprintf(`<span foreground="%s" weight="%s">%s</span>`, trayColor[role], weight, html.EscapeString(s)))
+	}
+	named := map[*jobPane]bool{}
+	for _, st := range order[:2] {
+		for _, j := range jobs {
+			if j.state() == st && len(named) < railJobsNamed {
+				dot, label, _, _ := badges.JobLook(st)
+				name := j.title
+				if name == "" {
+					name = label
+				}
+				named[j] = true
+				put(st, dot+" "+name)
+			}
+		}
+	}
+	nNamed := len(plain)
+	for _, st := range order {
+		n := 0
+		for _, j := range jobs {
+			if j.state() == st && !named[j] {
+				n++
+			}
+		}
+		if n > 0 {
+			dot, _, _, _ := badges.JobLook(st)
+			put(st, dot+strconv.Itoa(n))
+		}
+	}
+	join := func(parts []string) string {
+		head := strings.Join(parts[:nNamed], " ")
+		tail := strings.Join(parts[nNamed:], " ")
+		if head != "" && tail != "" {
+			return head + "  " + tail
+		}
+		return head + tail
+	}
+	return join(plain), join(marked)
 }
 
 // setLayout switches between the bar and the rail at runtime (options menu).

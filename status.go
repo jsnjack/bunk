@@ -186,6 +186,9 @@ func badgeStyle(role badges.Role, rt resolvedTheme) tcell.Style {
 // it is not dimmed: the host's RGB values are unknown here. Blending them
 // as tcell's -1 per channel used to paint those badges white.
 func (rt resolvedTheme) ink(i theme.Ink) tcell.Color {
+	if i.Back {
+		return rt.bg
+	}
 	c := tcellColor(i.Fixed)
 	host := false
 	if i.ANSI >= 0 {
