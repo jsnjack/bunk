@@ -108,9 +108,9 @@ func (w *prefsWindow) addSetup() {
 // how agents' long commands show (jobs).
 func (w *prefsWindow) addAgentBehaviour() {
 	g := w.group("Behaviour", "")
-	w.jobs = w.toggleRow(g, "Long commands show as", "Commands an agent runs with bunk-gui run: a pane below it that "+
-		"closes after a success, or a badge on its pane that you click to look in",
-		w.a.fileSettings.Jobs, []toggleChoice{{jobsPanes, "Panes", "jobs-panes"}, {jobsBadges, "Badges", "jobs-badges"}},
+	w.jobs = w.toggleRow(g, "Long commands show as", "Commands an agent runs with bunk-gui run: a badge on its pane that "+
+		"you click to look in, or a pane below it that closes after a success",
+		w.a.fileSettings.Jobs, []toggleChoice{{jobsBadges, "Badges", "jobs-badges"}, {jobsPanes, "Panes", "jobs-panes"}},
 		func(name string) { w.saveTop(keysEdit{action: "jobs", value: tomlString(name)}) })
 	w.presentAuto = w.switchRow(g, "present-auto", "Open the panel for documents an agent writes", "", w.a.fileSettings.presentAuto,
 		func(on bool) {

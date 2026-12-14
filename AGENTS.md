@@ -230,8 +230,9 @@ bunk-gui ([docs/gui.md](docs/gui.md)):
   its pane, without the focus (`jobpane.go`, `internal/jobs`). The two
   sides meet through files in a private directory under /tmp, because
   Codex's sandbox refuses Unix sockets; without one CMD runs directly.
-  The pane shows after 2 s and closes 5 s after a success; with
-  `jobs = "badges"` the job is a badge on the agent's pane with a peek.
+  By default (`jobs = "badges"`) the job is a badge on the agent's pane
+  with a peek; with `jobs = "panes"` the pane shows after 2 s and closes
+  5 s after a success.
   Either way a job that waits for input shows its pane.
 - `bunk-gui tab` lets an agent ask for tabs that run commands in their own
   directories (`agenttabs.go`, `internal/jobs/tabs.go`), through request

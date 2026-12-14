@@ -123,21 +123,21 @@ Agents can show you what they wrote in a panel beside the tab's panes
 ### Job panes
 
 Agents can run long commands where you see them. An agent runs
-`bunk-gui run -- CMD` (tests, builds, dev servers), and CMD shows below
-the agent's pane, while the keyboard stays where it was. The `jobs`
+`bunk-gui run -- CMD` (tests, builds, dev servers), and CMD shows on or
+below the agent's pane, while the keyboard stays where it was. The `jobs`
 setting (Preferences › Agents › Long commands show as) chooses how:
 
-- `"panes"` (the default): CMD opens in a job pane once it has run for
-  2 seconds, so a command that succeeds sooner never shows. The pane
-  closes 5 seconds after CMD succeeds, but not while you are in it: it
-  has the focus or the pointer, you scrolled back or selected text. A
-  pane whose command failed stays until you close it.
-- `"badges"`: CMD shows as a badge on the agent's pane, such as
-  `● tests running`, then `✓ tests done` (gone after 5 seconds) or
-  `✕ tests failed`. Click the badge to see how it goes and its last
+- `"badges"` (the default): CMD shows as a badge on the agent's pane,
+  such as `● tests running`, then `✓ tests done` (gone after 5 seconds)
+  or `✕ tests failed`. Click the badge to see how it goes and its last
   lines; Show pane opens its job pane, and Close closes a job that has
   ended. A failed job keeps no pane: its badge and last lines stay until
   you close it or the agent runs the same command again.
+- `"panes"`: CMD opens in a job pane once it has run for 2 seconds, so
+  a command that succeeds sooner never shows. The pane closes 5 seconds
+  after CMD succeeds, but not while you are in it: it has the focus or
+  the pointer, you scrolled back or selected text. A pane whose command
+  failed stays until you close it.
 - Either way, a command that waits for input, such as `Proceed? [y/N]`,
   opens its pane at once, and its badge says `needs you` until you
   answer.

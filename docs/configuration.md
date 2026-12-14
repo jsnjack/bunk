@@ -23,7 +23,7 @@ hooks_hint = true          # offer to set up missing or outdated agent hooks in 
 restore = true             # save the windows and offer them back at the next start
 restore_scrollback = true  # save each pane's scrollback with them
 new_dir = "~"              # where new tabs and windows start; "current" uses the active pane's directory
-jobs = "panes"             # agents' long commands: "panes" that close after a success, or "badges"
+jobs = "badges"            # agents' long commands: "badges" on the agent's pane, or "panes" that close after a success
 
 [keys]                     # one key or a list; actions in cmd/bunk-gui/bindings.go
 next_tab = ["ctrl+right", "ctrl+pgdn"]

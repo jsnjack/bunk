@@ -16,9 +16,10 @@ func TestGUIJobPanes(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join(t.TempDir(), "bunk-gui", "jobs")
 	g := runGUI(t, scenario{
-		cost: 2,
-		args: []string{"--size", "100x30", "--job-delays", "0,0,0"}, // shown at once, kept
-		env:  []string{"BUNK_GUI_JOBS_DIR=" + root, "BUNK_GUI_BIN=" + guiBinary(t)},
+		cost:   2,
+		config: "jobs = \"panes\"\n",
+		args:   []string{"--size", "100x30", "--job-delays", "0,0,0"}, // shown at once, kept
+		env:    []string{"BUNK_GUI_JOBS_DIR=" + root, "BUNK_GUI_BIN=" + guiBinary(t)},
 		script: []string{
 			"wait tabs.#=1 focused.line=$",
 			`type "$BUNK_GUI_BIN" run --title tests -- sh -c 'echo job-started; read answer; echo "job-got-$answer"; exit 3'; echo "run-exit-$?"\r`,
@@ -87,9 +88,10 @@ func TestGUIJobPaneReuse(t *testing.T) {
 	run := `"$BUNK_GUI_BIN" run --title `
 	held := ` -- sh -c 'until [ -e "$STOP" ]; do sleep 0.1; done; echo held'`
 	g := runGUI(t, scenario{
-		cost: 2,
-		args: []string{"--size", "120x30", "--job-delays", "0,0,0"}, // shown at once, kept
-		env:  []string{"BUNK_GUI_JOBS_DIR=" + root, "BUNK_GUI_BIN=" + guiBinary(t), "STOP=" + filepath.Join(dir, "stop")},
+		cost:   2,
+		config: "jobs = \"panes\"\n",
+		args:   []string{"--size", "120x30", "--job-delays", "0,0,0"}, // shown at once, kept
+		env:    []string{"BUNK_GUI_JOBS_DIR=" + root, "BUNK_GUI_BIN=" + guiBinary(t), "STOP=" + filepath.Join(dir, "stop")},
 		script: []string{
 			"wait tabs.#=1 focused.line=$",
 			"type " + run + `one -- sh -c 'echo one'\r`,
@@ -162,7 +164,7 @@ func TestGUIJobPaneReuse(t *testing.T) {
 	}
 }
 
-// TestGUIJobTidy: with jobs = "panes", the default, a job pane shows only
+// TestGUIJobTidy: with jobs = "panes", a job pane shows only
 // once its command has run for the reveal delay, so a command that
 // succeeds sooner never shows, and it closes the close delay after its
 // command succeeds, but not while it has the focus. A failure shows at
@@ -172,9 +174,10 @@ func TestGUIJobTidy(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "bunk-gui", "jobs")
 	run := `"$BUNK_GUI_BIN" run --title `
 	runGUI(t, scenario{
-		cost: 2,
-		args: []string{"--size", "100x30", "--job-delays", "1s,1s,300ms"},
-		env:  []string{"BUNK_GUI_JOBS_DIR=" + root, "BUNK_GUI_BIN=" + guiBinary(t)},
+		cost:   2,
+		config: "jobs = \"panes\"\n",
+		args:   []string{"--size", "100x30", "--job-delays", "1s,1s,300ms"},
+		env:    []string{"BUNK_GUI_JOBS_DIR=" + root, "BUNK_GUI_BIN=" + guiBinary(t)},
 		script: []string{
 			"wait tabs.#=1 focused.line=$",
 			// A command that succeeds within the reveal delay never shows.
@@ -213,9 +216,10 @@ func TestGUIJobKeepsFocus(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "bunk-gui", "jobs")
 	run := `"$BUNK_GUI_BIN" run --title `
 	g := runGUI(t, scenario{
-		cost: 2,
-		args: []string{"--size", "100x30", "--job-delays", "0,0,0", "--tab", ""}, // shown at once, kept
-		env:  []string{"BUNK_GUI_JOBS_DIR=" + root, "BUNK_GUI_BIN=" + guiBinary(t)},
+		cost:   2,
+		config: "jobs = \"panes\"\n",
+		args:   []string{"--size", "100x30", "--job-delays", "0,0,0", "--tab", ""}, // shown at once, kept
+		env:    []string{"BUNK_GUI_JOBS_DIR=" + root, "BUNK_GUI_BIN=" + guiBinary(t)},
 		script: []string{
 			"wait tabs.#=2 selected_tab=1 focused.line=$",
 			"type sleep 1; " + run + `one -- sh -c 'echo one'; sleep 1; ` + run + `again -- sh -c 'echo one'; sleep 1; exit\r`,
@@ -239,7 +243,7 @@ func TestGUIJobKeepsFocus(t *testing.T) {
 	}
 }
 
-// TestGUIJobBadges: with jobs = "badges", a job is a badge on its agent's
+// TestGUIJobBadges: with jobs = "badges", the default, a job is a badge on its agent's
 // pane; a click on it peeks at the job's last lines, and Show pane opens
 // the job pane. A job that waits for input shows its pane by itself. A
 // success closes the job, a failure stays as a badge until the peek
@@ -250,10 +254,9 @@ func TestGUIJobBadges(t *testing.T) {
 	root := filepath.Join(dir, "bunk-gui", "jobs")
 	run := `"$BUNK_GUI_BIN" run --title `
 	g := runGUI(t, scenario{
-		cost:   2,
-		config: "jobs = \"badges\"\n",
-		args:   []string{"--size", "100x30", "--job-delays", "1s,1s,300ms"},
-		env:    []string{"BUNK_GUI_JOBS_DIR=" + root, "BUNK_GUI_BIN=" + guiBinary(t), "STOP=" + filepath.Join(dir, "stop")},
+		cost: 2,
+		args: []string{"--size", "100x30", "--job-delays", "1s,1s,300ms"},
+		env:  []string{"BUNK_GUI_JOBS_DIR=" + root, "BUNK_GUI_BIN=" + guiBinary(t), "STOP=" + filepath.Join(dir, "stop")},
 		script: []string{
 			"wait tabs.#=1 focused.line=$",
 			"type " + run + `held -- sh -c 'echo held-line; until [ -e "$STOP" ]; do sleep 0.1; done' &\r`,

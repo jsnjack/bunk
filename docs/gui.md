@@ -581,11 +581,11 @@ panel gives the panes their width back.
     tree from the start, so the session, the size and the query replies
     work as for any pane, but `Tab.outOfSight` keeps it hidden while it
     waits to show (`jobPane.hidden`):
-    - `"panes"` (the default): the pane is `pending` until the command
+    - `"panes"`: the pane is `pending` until the command
       has run for the reveal delay (2 s), then shows. A command that
       succeeds sooner never shows, and its pane closes at once; one that
       fails sooner shows at once.
-    - `"badges"`: the pane is a `ghost`. The agent's pane shows a badge
+    - `"badges"` (the default): the pane is a `ghost`. The agent's pane shows a badge
       for it (`Tab.jobBadges`, `badges.Input.Jobs`): `● tests running`,
       `◐ … needs you`, `✓ … done`, `✕ … failed`. A click on the badge
       (`jobBadgeAt` in `mousePress`) opens the peek (`jobpeek.go`): a
