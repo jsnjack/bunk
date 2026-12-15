@@ -11,7 +11,7 @@ package jobs
 // The tabs run outside the agent's sandbox with the user's full rights,
 // so the window opens them only when the user approves the request in a
 // banner. Ask removes the directory once it has the reply, or when it
-// gives up.
+// gives up. Agent messages (peers.go) use the same requests.
 
 import (
 	"bufio"
@@ -36,8 +36,9 @@ type TabSpec struct {
 	Argv []string `json:"argv"`
 }
 
-// Request is a tab request's request.json: tabs to open, or, with Wait,
-// the states of the tabs the pane's requests opened once they finish.
+// Request is a request.json: tabs to open; with Wait, the states of the
+// tabs the pane's requests opened once they finish; with Peers, the
+// window's agents; or with Tell, a message to one of them.
 type Request struct {
 	// Token is the notify token of the pane the agent runs in
 	// (BUNK_NOTIFY_SESSION): it picks the window, and the banner names
@@ -48,6 +49,8 @@ type Request struct {
 	// Timeout bounds a wait: the window answers with the tabs' states
 	// once it passes. Zero waits until every tab has finished.
 	Timeout time.Duration `json:"timeout,omitempty"`
+	Peers   bool          `json:"peers,omitempty"`
+	Tell    *Message      `json:"tell,omitempty"`
 	PID     int           `json:"pid"` // Ask's process, for the log
 	Created time.Time     `json:"created"`
 }
@@ -65,6 +68,9 @@ const (
 	AnswerFinished Answer = "finished" // wait: every tab has finished
 	AnswerTimeout  Answer = "timeout"  // wait: the timeout passed first
 	AnswerNoTabs   Answer = "no-tabs"  // wait: the pane's requests opened no tabs
+	AnswerPeers    Answer = "peers"    // peers: Peers lists the window's agents
+	AnswerSent     Answer = "sent"     // tell: the agent's CLI has the message
+	AnswerPasted   Answer = "pasted"   // tell: it is in the agent's prompt, for the user to send
 )
 
 // Reply is the window's reply.
@@ -73,6 +79,9 @@ type Reply struct {
 	Opened int        `json:"opened,omitempty"`
 	Reason string     `json:"reason,omitempty"`
 	Tabs   []TabState `json:"tabs,omitempty"` // a wait's tabs, in the order they opened
+	// Peers lists the window's agents, or holds the one agent a message
+	// went to.
+	Peers []Peer `json:"peers,omitempty"`
 }
 
 // TabState is the state of a tab a request opened, for a wait's reply:
@@ -123,7 +132,8 @@ func IsRequestName(name string) bool {
 }
 
 // Check reports what is wrong with r, if anything: it needs a token, and
-// either a wait or between one and MaxTabs tabs, each with an absolute
+// either a wait, a list of agents, a message (Message), or between one and
+// MaxTabs tabs, each with an absolute
 // directory and a command that session restore's launch files can run
 // (session.ValidResume). Names, directories and arguments may not hold
 // control or bidi formatting characters, so that the banner shows exactly
@@ -134,7 +144,11 @@ func (r Request) Check() error {
 		return errors.New("no notify token")
 	case r.Wait && len(r.Tabs) > 0:
 		return errors.New("a wait opens no tabs")
-	case r.Wait:
+	case (r.Peers || r.Tell != nil) && (r.Wait || len(r.Tabs) > 0) || r.Peers && r.Tell != nil:
+		return errors.New("more than one request at once")
+	case r.Tell != nil:
+		return r.Tell.check()
+	case r.Wait, r.Peers:
 		return nil
 	case len(r.Tabs) == 0:
 		return errors.New("no tabs")

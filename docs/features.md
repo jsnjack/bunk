@@ -204,6 +204,31 @@ sandbox, so nothing opens until you agree.
 - Outside bunk-gui, and in bunk's terminal UI, it prints `No bunk-gui
   window here` and exits 2.
 
+### Agent messages
+
+Agents in one window can message each other, also a Claude Code and a
+Codex: to ask a question, hand over a task or get a review. Ask an agent
+for it in your own words, such as "have the codex in tab 2 review this".
+It finds the others with `bunk-gui peers` and writes to one with
+`bunk-gui tell`.
+
+- The first message between two agents shows in a banner. Allow lets the
+  two talk, in both directions, until one of their panes closes or runs
+  another agent; Deny tells the sender that you declined. A message you
+  do not answer goes after 10 minutes.
+- An idle agent starts on a message at once. Claude Code reads one between
+  two steps of its work, Codex after its turn.
+- Each message says which agent it is from and that it is not from you.
+  The receiving agent keeps its own permissions, and it can have more than
+  the sender, so read what you allow.
+- After 10 messages between two agents without you typing to either, the
+  next one waits in the banner until you choose Continue.
+- Claude Code and Codex take messages. Codex needs bunk's hooks for it
+  ([agent-hooks.md](agent-hooks.md#set-up)). For any other agent, and one
+  on another host, the banner offers Paste, which puts the message into
+  the agent's prompt for you to send.
+- Agents in other bunk-gui windows are out of reach.
+
 ### Shared checkouts
 
 Two agents that edit one git checkout overwrite each other's files. When

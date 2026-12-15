@@ -166,6 +166,15 @@ func (st *Status) SharesCheckout(o *Status) bool {
 	return st.Agent != "" && o.Agent != "" && st.Checkout != "" && st.Checkout == o.Checkout
 }
 
+// ForegroundPID is the process group that holds the session's terminal,
+// whose ID is its first process's; 0 when unknown.
+func (s *Session) ForegroundPID() int {
+	if s.Cmd == nil || s.Cmd.Process == nil {
+		return 0
+	}
+	return max(TermFgPGID(s.Cmd.Process.Pid), 0)
+}
+
 // Ack is how the user met a session's agent.
 type Ack uint8
 

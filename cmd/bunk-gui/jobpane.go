@@ -136,7 +136,7 @@ func (a *App) watchJobs() {
 	a.jobsRoot, a.jobsMonitor = root, mon
 	gio.BaseFileMonitor(mon).ConnectChanged(func(file, other gio.Filer, ev gio.FileMonitorEvent) {
 		// bunk-gui run and bunk-gui tab rename a complete directory into
-		// place; bunk-gui tab removes its request once it has its reply.
+		// place; jobs.Ask removes its request once it has its reply.
 		var name string
 		gone := false
 		switch ev {
@@ -157,9 +157,9 @@ func (a *App) watchJobs() {
 		case jobs.IsJobName(name) && !gone:
 			a.openJob(filepath.Join(root, name))
 		case jobs.IsRequestName(name) && gone:
-			a.tabRequestGone(filepath.Join(root, name))
+			a.requestGone(filepath.Join(root, name))
 		case jobs.IsRequestName(name):
-			a.takeTabRequest(filepath.Join(root, name))
+			a.takeRequest(filepath.Join(root, name))
 		}
 	})
 }

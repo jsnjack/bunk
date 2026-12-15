@@ -112,7 +112,12 @@ internal/jobs/      Agents' long commands in bunk-gui's job panes: the job
                     the PTY, the plain-text copy, the exit status), the
                     pane's side (Attach), FIFO frames, the text filter;
                     agents' requests for tabs beside the jobs (tabs.go:
-                    Ask, the request checks, the reply)
+                    Ask, the request checks, the reply); their messages to
+                    each other (peers.go: the list, finding an agent, the
+                    text the receiver gets)
+
+internal/inbox/     Delivers a message to a running agent through its own CLI:
+                    Claude Code's socket, `codex queue`
 
 internal/badges/    Pane status badges for both front ends: which show, their
                     order, text and fitting (Layout); badgetest holds the cases
@@ -167,6 +172,8 @@ cmd/bunk-gui/       GTK4 GUI front end (own Go module; cgo; not built by make ch
   cmd.go            cobra root command: flags, logging, notify socket, runApp()
   cmd_notify.go     "bunk-gui notify": the agent hook CLI (notify.RunCLI)
   cmd_ssh.go        "bunk-gui ssh": ssh that exports the tab's token (notify.RunSSH)
+  cmd_peers.go      "bunk-gui peers" and "bunk-gui tell": lists the window's
+                    agents, sends one a message (jobs.Ask)
   cmd_present.go    "bunk-gui present": shows a document in the tab's panel
                     (notify.RunPresent)
   cmd_run.go        "bunk-gui run": a long command in a job pane (jobs.Run);
@@ -208,6 +215,8 @@ cmd/bunk-gui/       GTK4 GUI front end (own Go module; cgo; not built by make ch
                     job from the tray
   agenttabs.go      Agents' requests for tabs: the approval banner, opening
                     the tabs in the background, their states for --wait
+  agentpeers.go     Agents' messages to each other: the approval banner, the
+                    delivery or the paste, the limit without the user
   sharedcheckout.go The shared checkout badge: where else in the window an
                     agent works in a pane's checkout
   prefs_hooks.go    The Agents page's Setup (each agent's hooks and skill, Set

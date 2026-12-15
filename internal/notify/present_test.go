@@ -710,7 +710,7 @@ func TestSessionStart(t *testing.T) {
 			hint := sessionHintOf(t, tc.args[1], stdout.String())
 			for _, want := range []string{"bunk-gui", "`bunk-gui present FILE`", "self-contained HTML page", "Markdown", "About FILE › Section:",
 				"Review of FILE:", "var(--bunk-bg)", "FILE#heading-id", "Load the bunk-present skill before you write the page",
-				"`bunk-gui run --title TITLE -- CMD`", "exit status"} {
+				"`bunk-gui run --title TITLE -- CMD`", "exit status", "`bunk-gui peers`", "`bunk-gui tell ID`"} {
 				if !strings.Contains(hint, want) {
 					t.Errorf("hint lacks %q: %s", want, hint)
 				}
@@ -979,11 +979,12 @@ func TestSkillText(t *testing.T) {
 	}
 	// Agents load it whole when a task matches: it lists the components and
 	// libraries a page can use, and still fits a glance.
-	if n := strings.Count(skillText, "\n"); n >= 180 {
-		t.Errorf("%d lines, want under 180", n)
+	if n := strings.Count(skillText, "\n"); n >= 200 {
+		t.Errorf("%d lines, want under 200", n)
 	}
 	for _, want := range []string{"bunk-gui present PATH", "PATH#heading-id", "```mermaid", "$$display$$", "About docs/plan.md › Session storage:",
-		"Review of docs/plan.md:", "var(--bunk-bg)", "bunk-chart", "bunk-graphviz", "data-bunk-reply", "bunkDoc.use('d3')", "[!NOTE]"} {
+		"Review of docs/plan.md:", "var(--bunk-bg)", "bunk-chart", "bunk-graphviz", "data-bunk-reply", "bunkDoc.use('d3')", "[!NOTE]",
+		"bunk-gui peers", "bunk-gui tell", "[bunk] Message from another agent"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the skill lacks %q", want)
 		}

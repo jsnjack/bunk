@@ -22,8 +22,9 @@
 // Root is under /tmp rather than $XDG_RUNTIME_DIR. Root and everything in
 // it must be the user's own and private, and both sides check it.
 //
-// The same root holds tab requests, which "bunk-gui tab" files to ask its
-// window for tabs (tabs.go).
+// The same root holds requests to the window: "bunk-gui tab" asks for tabs
+// (tabs.go), and "bunk-gui peers" and "bunk-gui tell" let the window's
+// agents message each other (peers.go).
 package jobs
 
 import (

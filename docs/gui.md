@@ -747,6 +747,54 @@ panel gives the panes their width back.
     fake agents that report done, then denies one request and withdraws
     another.
 
+## Agent messages
+
+- The agents in a window list and message each other with `bunk-gui peers`
+  and `bunk-gui tell AGENT` (`cmd_peers.go`, `agentpeers.go`,
+  `internal/jobs/peers.go`). Both file a request as `bunk-gui tab` does,
+  because Codex's sandbox refuses Unix sockets and local HTTP alike. The
+  window knows the sender by its pane's token, so a sender cannot pose as
+  another pane.
+  - A peer's ID is `a` and its pane's ID plus one, so that it never reads
+    as a tab number. `jobs.FindPeer` takes an ID, a tab's name or number,
+    or an agent's name, and refuses an ambiguous one with the IDs.
+  - `tell` takes the text on standard input alone. As an argument, the
+    shell runs what stands in backquotes: in a trial, Codex's answer lost
+    its value that way. `Message.check` refuses control and bidi
+    formatting characters, so a message cannot act as keys when pasted nor
+    change what the banner shows.
+  - `internal/inbox` delivers through the agent's own CLI, never by typing
+    into the terminal, where a message could land in a half-written prompt
+    or answer a permission question. Claude Code: the session's Unix
+    socket, found by session ID, else process ID, in
+    `~/.claude/sessions/*.json`. Its documentation describes the socket but
+    not the registry nor the message line, so an update can break it.
+    Codex: `codex queue --thread ID`, with the program of the pane's own
+    process. It works with the shared daemon off, as bunk sets it. The
+    text is in that command's arguments, which other users of the machine
+    can read in /proc while it runs.
+  - `jobs.Envelope` names the sender, says that the message is not from
+    the user, and quotes it line by line. Codex shows a queued message as
+    one the user typed, and Claude Code calls every sender "another Claude
+    session", so the text is the only place that says it.
+  - The banner asks before two agents first talk (`askTalk`): the receiver
+    may have rights that the sender's sandbox denies. The answer is kept
+    per pair of panes (`peerAsk.talks`), for both directions, until a pane
+    closes or runs another agent. After `talkLimit` messages since the
+    user last typed to either (`userTyped`, from `AckAnswer`), it asks
+    again (`askGoOn`).
+  - An agent without an inbox, a remote one, and one whose CLI did not
+    take the message get `askPaste`: Paste shows the pane and pastes the
+    envelope without Enter. It needs bracketed paste; without it every
+    line would run by itself, so the message is refused.
+  - A2A (Agent2Agent) was considered for the transport and not used. It
+    needs an HTTP server per agent; neither CLI has one, and Codex's
+    sandbox cannot reach one on localhost.
+  - `TestGUIAgentMessages` runs fake agents in three tabs: the list, the
+    first approval, the answer, the limit, Paste and the shared checkout
+    badges. Neither it nor any other test runs the real CLIs. After a Claude Code
+    or Codex update, check one message each way by hand.
+
 ## Session restore
 
 - bunk-gui restores sessions (`restore.go`, `internal/restore`).

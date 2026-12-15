@@ -56,6 +56,8 @@ internal/restore/    bunk-gui's saved windows: snapshots, slots, scrollback file
                      the list of documents the panels showed
 internal/jobs/       agents' long commands in bunk-gui's job panes: bunk-gui run, the job directory
                      under /tmp, job-attach in the pane; agents' requests for tabs (bunk-gui tab)
+                     and messages to each other (bunk-gui peers, tell)
+internal/inbox/      delivers a message to a running Claude Code (its socket) or Codex (codex queue)
 internal/badges/     pane badges for both front ends (Layout); badgetest holds the parity cases
 internal/theme/      colour themes for both front ends, [ui] overrides, badge and state colours
 internal/boxdraw/    cell masks for box drawing, blocks, braille and powerline that bunk-gui draws
@@ -240,6 +242,11 @@ bunk-gui ([docs/gui.md](docs/gui.md)):
   files beside the jobs. They run outside the agent's sandbox, so they
   open only when the user chooses Open in a banner; there is no "always
   allow". `--wait` returns once their agents have finished.
+- `bunk-gui tell` lets the window's agents message each other
+  (`agentpeers.go`, `internal/inbox`), through the same request files and
+  then the receiving CLI's own inbox, never by typing into the terminal.
+  The user allows each pair once, because the receiver may have rights
+  the sender's sandbox denies.
 
 Both front ends ([docs/badges-and-themes.md](docs/badges-and-themes.md)):
 - Add a badge in `internal/badges`, never in one front end, and add a case

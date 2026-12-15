@@ -371,6 +371,7 @@ type uiSnapshot struct {
 	Restore       restoreReport       `json:"restore"`  // session restore (restore.go)
 	Hooks         hookOfferReport     `json:"hooks"`    // the banner offering agent hooks
 	TabAsk        tabAskReport        `json:"tab_ask"`  // agents' requests for tabs
+	PeerAsk       peerAskReport       `json:"peer_ask"` // agents' messages to each other
 }
 
 type prefsReport struct {
@@ -781,6 +782,7 @@ func (a *App) snapshot(label string) *uiSnapshot {
 	s.Restore = a.restoreReport()
 	s.Hooks = a.hookOfferReport()
 	s.TabAsk = a.tabAskReport()
+	s.PeerAsk = a.peerAskReport()
 	if f := a.find; f != nil {
 		fr := &findReport{Pane: f.p.id, Query: f.query, Count: f.count.Text(), Index: f.idx, Total: len(f.matches),
 			Focused: a.findFocused(), Busy: f.busy, Bar: a.widgetRect(g, f.bar), Visible: []matchReport{}}

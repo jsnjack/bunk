@@ -4,8 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/signal"
-	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -68,23 +66,9 @@ minutes, or the request was wrong), 2 outside a bunk-gui window, and 3 when
 			fmt.Fprintf(os.Stderr, "bunk-gui tab: %v\n", err)
 			return exitStatus(1)
 		}
-		stop := make(chan struct{})
-		sigs := make(chan os.Signal, 1)
-		signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
-		go func() {
-			if _, ok := <-sigs; ok {
-				close(stop)
-			}
-		}()
-		defer func() { signal.Stop(sigs); close(sigs) }()
-		r, err := jobs.Ask(jobs.Root(os.Getenv), req, stop)
-		switch {
-		case errors.Is(err, jobs.ErrNoWindow):
-			fmt.Println("No bunk-gui window here")
-			return exitStatus(2)
-		case err != nil:
-			fmt.Fprintf(os.Stderr, "bunk-gui tab: %v\n", err)
-			return exitStatus(1)
+		r, err := askWindow("tab", req)
+		if err != nil {
+			return err
 		}
 		line, code := tabOutcome(r, req.Timeout)
 		fmt.Print(line)
@@ -97,7 +81,7 @@ minutes, or the request was wrong), 2 outside a bunk-gui window, and 3 when
 
 // tabRequestOf builds the request the command line asks for.
 func tabRequestOf(args []string) (jobs.Request, error) {
-	req := jobs.Request{Token: os.Getenv(session.EnvNotifySession), PID: os.Getpid(), Created: time.Now()}
+	req := jobs.Request{Token: os.Getenv(session.EnvNotifySession)}
 	cwd, err := os.Getwd()
 	if err != nil {
 		return req, err
@@ -147,14 +131,8 @@ func tabOutcome(r jobs.Reply, timeout time.Duration) (string, int) {
 			return "Opened 1 tab\n", 0
 		}
 		return fmt.Sprintf("Opened %d tabs\n", r.Opened), 0
-	case jobs.AnswerDenied:
-		return "The user declined\n", 1
-	case jobs.AnswerExpired:
-		return fmt.Sprintf("The user did not answer within %d minutes\n", int(jobs.AnswerWithin.Minutes())), 1
 	case jobs.AnswerReplaced:
 		return "A newer request from this pane replaced this one\n", 1
-	case jobs.AnswerRefused:
-		return fmt.Sprintf("The window refused: %s\n", r.Reason), 1
 	case jobs.AnswerNoTabs:
 		return "No tabs to wait for: this pane opened none\n", 1
 	case jobs.AnswerFinished:
@@ -162,5 +140,5 @@ func tabOutcome(r jobs.Reply, timeout time.Duration) (string, int) {
 	case jobs.AnswerTimeout:
 		return fmt.Sprintf("Still waiting after %s:\n%s", timeout, states()), 3
 	}
-	return fmt.Sprintf("The window answered %q\n", r.Answer), 1
+	return refusal(r), 1
 }

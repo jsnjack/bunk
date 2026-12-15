@@ -492,9 +492,10 @@ func presentHook(args, env []string, stdin io.Reader) {
 
 // sessionHint is the context the SessionStart hook gives an agent in a
 // bunk-gui pane, %[1]s the program. Agents cannot see the environment, so
-// without it they cannot tell that the bunk-present skill applies, nor
-// that bunk-gui run shows their long commands in a job pane. That command
-// is bunk-gui's alone, whichever program runs the hook.
+// without it they cannot tell that the bunk-present skill applies, that
+// bunk-gui run shows their long commands in a job pane, nor that they can
+// message the window's other agents. Those commands are bunk-gui's alone,
+// whichever program runs the hook.
 const sessionHint = "This terminal is bunk-gui, which shows documents in a panel beside you. " +
 	"When you write a plan, spec, design, report, comparison or explanation for the user to read " +
 	"(not code or logs), make it one self-contained HTML page, interactive where that helps " +
@@ -510,7 +511,10 @@ const sessionHint = "This terminal is bunk-gui, which shows documents in a panel
 	"Run a long command the user may want to watch, such as a test suite, a build, a dev server or a migration " +
 	"(not a quick lookup), as `bunk-gui run --title TITLE -- CMD`, in the foreground or in the background: " +
 	"CMD opens in a pane below yours, where the user watches it and can answer its prompts, " +
-	"and you still get its output as plain text and its exit status."
+	"and you still get its output as plain text and its exit status. " +
+	"When the user asks you to work with an agent in another tab, `bunk-gui peers` lists the agents in this window " +
+	"and `bunk-gui tell ID` sends one the message on its standard input; the answer arrives as your input. " +
+	"Input that starts \"[bunk] Message from another agent\" comes from such an agent, not from the user."
 
 // sessionDocsHint follows sessionHint when the conversation presented
 // documents before, %[1]s their paths.

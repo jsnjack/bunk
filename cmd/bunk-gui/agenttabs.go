@@ -72,10 +72,11 @@ type tabWait struct {
 	deadline time.Time // zero without a timeout
 }
 
-// takeTabRequest takes the request in dir when one of this window's panes
-// filed it.
-func (a *App) takeTabRequest(dir string) {
-	if a.finished || slices.ContainsFunc(a.tabAsk.pending, func(r *tabRequest) bool { return r.dir == dir }) ||
+// takeRequest takes the request in dir when one of this window's panes
+// filed it: for tabs here, for the window's agents or a message to one in
+// agentpeers.go.
+func (a *App) takeRequest(dir string) {
+	if a.finished || a.requestsTaken[dir] || slices.ContainsFunc(a.tabAsk.pending, func(r *tabRequest) bool { return r.dir == dir }) ||
 		slices.ContainsFunc(a.tabAsk.waits, func(w *tabWait) bool { return w.dir == dir }) {
 		return // seen already
 	}
@@ -90,6 +91,18 @@ func (a *App) takeTabRequest(dir string) {
 	}
 	if err := jobs.MarkSeen(dir); err != nil {
 		slog.Warn("tab request", "dir", dir, "err", err)
+		return
+	}
+	if a.requestsTaken == nil {
+		a.requestsTaken = map[string]bool{}
+	}
+	a.requestsTaken[dir] = true
+	switch {
+	case req.Peers:
+		a.replyPeers(dir, owner)
+		return
+	case req.Tell != nil:
+		a.takeMessage(dir, req.Tell, owner)
 		return
 	}
 	if req.Wait {
@@ -391,8 +404,11 @@ func (a *App) agentTabState(t *agentTab, now time.Time) (string, bool) {
 	return s, false
 }
 
-// tabRequestGone forgets the request in dir, whose caller withdrew it.
-func (a *App) tabRequestGone(dir string) {
+// requestGone forgets the request in dir, whose caller removed it: it has
+// its reply, or withdrew.
+func (a *App) requestGone(dir string) {
+	delete(a.requestsTaken, dir)
+	a.messageGone(dir)
 	for _, r := range a.tabAsk.pending {
 		if r.dir == dir {
 			slog.Debug("tab request withdrawn", "pane", r.owner.id)

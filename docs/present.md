@@ -496,7 +496,10 @@ and replies arrive; and, in its "Long commands" section, to run test
 suites, builds and dev servers with `bunk-gui run`, which shows them in a
 job pane below the agent's ([gui.md](gui.md#job-panes)); and, in "Tabs for
 other agents", to fan work out to agents in tabs the user approves, with
-`bunk-gui tab` ([gui.md](gui.md#agent-tabs)). A new version of bunk with a changed skill shows the
+`bunk-gui tab` ([gui.md](gui.md#agent-tabs)); and, in "Messages to other
+agents", to message the window's agents when the user asks for it, with
+`bunk-gui peers` and `bunk-gui tell`
+([gui.md](gui.md#agent-messages)). A new version of bunk with a changed skill shows the
 installed copies as outdated, and bunk-gui's banner offers to update them.
 
 ## Protocol

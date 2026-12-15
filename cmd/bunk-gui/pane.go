@@ -189,6 +189,9 @@ func (p *Pane) status() session.Status {
 // acknowledge records how the user met p, focusing or typing into it, when
 // that ends what its agent shows (session.Status.Acknowledges).
 func (p *Pane) acknowledge(how session.Ack) {
+	if how == session.AckAnswer {
+		p.app.userTyped(p)
+	}
 	// An override stands for a report: any meeting clears its done, an
 	// answer or a cancel its needs-you, a cancel its working.
 	if o := p.statusOverride; o != nil && (how != session.AckSeen && o.State == session.AgentNeedsYou ||

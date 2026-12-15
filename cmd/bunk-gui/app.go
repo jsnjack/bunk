@@ -156,12 +156,14 @@ type App struct {
 		mallocs             uint64
 	}
 	exitArmed, finished bool
-	pendingClip         string     // OSC 52 text waiting for the window to be active
-	alerts              alertState // desktop notifications (alerts.go)
-	focusIn             *Pane      // the pane last told it has the focus (focusreport.go)
-	restorer            restorer   // session restore (restore.go)
-	hookOffer           hookOffer  // the banner offering agent hooks (prefs_hooks.go)
-	tabAsk              tabAsk     // agents' requests for tabs (agenttabs.go)
+	pendingClip         string          // OSC 52 text waiting for the window to be active
+	alerts              alertState      // desktop notifications (alerts.go)
+	focusIn             *Pane           // the pane last told it has the focus (focusreport.go)
+	restorer            restorer        // session restore (restore.go)
+	hookOffer           hookOffer       // the banner offering agent hooks (prefs_hooks.go)
+	tabAsk              tabAsk          // agents' requests for tabs (agenttabs.go)
+	peerAsk             peerAsk         // agents' messages to each other (agentpeers.go)
+	requestsTaken       map[string]bool // request directories taken and not yet removed, so none is taken twice
 	configErr           error
 	fatalErr            error // why the application quit early (fatal)
 }
@@ -464,6 +466,7 @@ func (a *App) finish(reason string) {
 	a.waitPNG()
 	a.finishRestore(reason)
 	a.closeTabAsk()
+	a.closePeerAsk()
 	if a.reportOn() {
 		a.writeReport(reason)
 	}

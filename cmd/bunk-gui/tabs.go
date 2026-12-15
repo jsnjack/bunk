@@ -358,6 +358,7 @@ func (a *App) removePane(p *Pane) {
 		}
 	}
 	a.tabAskPaneGone(p)
+	a.peerPaneGone(p)
 	p.s.Close()
 }
 

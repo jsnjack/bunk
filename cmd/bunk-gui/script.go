@@ -579,6 +579,15 @@ func (a *App) doAction(action string, done func()) {
 		default:
 			a.reportError("%s: want open or deny", action)
 		}
+	case "peers-banner":
+		switch arg {
+		case "accept":
+			a.acceptMessage()
+		case "deny":
+			a.denyMessage()
+		default:
+			a.reportError("%s: want accept or deny", action)
+		}
 	case "restore":
 		if err := a.scriptRestore(arg); err != nil {
 			a.reportError("%s: %v", action, err)
