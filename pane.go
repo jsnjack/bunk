@@ -68,6 +68,9 @@ type Pane struct {
 	// where names where the pane's program works for its where badge
 	// (badges.WhereOf), from the same Status as agent. Protected by mu.
 	where string
+	// shared is the shared checkout badge's text (badges.Input.Shared),
+	// which noteShared sets before each render. Protected by mu.
+	shared string
 
 	// mark is the command mark the last forwardAlerts read, for the badge.
 	// Protected by mu.

@@ -778,6 +778,7 @@ func newDir(setting string, active *Pane) string {
 func (a *App) refreshChrome() {
 	a.syncFocusReports()
 	a.syncAlerts()
+	a.syncShared()
 	if a.tabsBox == nil {
 		return
 	}

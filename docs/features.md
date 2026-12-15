@@ -204,6 +204,14 @@ sandbox, so nothing opens until you agree.
 - Outside bunk-gui, and in bunk's terminal UI, it prints `No bunk-gui
   window here` and exits 2.
 
+### Shared checkouts
+
+Two agents that edit one git checkout overwrite each other's files. When
+agents in two panes work in the same checkout, both show an amber badge
+such as `shared checkout · tab 2`. A linked worktree (`git worktree add`)
+is a checkout of its own, so an agent there shows no badge. bunk's
+terminal UI shows the badge too.
+
 ### Session restore
 
 bunk-gui saves each window as it changes, in `~/.local/state/bunk-gui/windows`,
@@ -272,6 +280,7 @@ Each pane shows these badges in its top-right corner, in bunk and in bunk-gui:
 | `⇄ myserver.com` | SSH session |
 | `sudo` / `su` | Elevated shell |
 | `bunk ⎇ main` | Where an agent or a full-screen program (vim, btop) works: repo ⎇ branch, else the directory. It takes the room the other badges leave, before the notice, and is cut to fit or left out in a narrow pane. Over ssh it shows only what a remote agent reports, and a multiplexer (bunk, tmux) gets none |
+| `shared checkout · tab 2` | Another agent works in the same git checkout, so the two can overwrite each other's files ([Shared checkouts](#shared-checkouts)); the first badge to go in a narrow pane |
 | `PASS` | Keyboard passthrough on; shown first when badges do not fit |
 | `ZOOM` | Pane zoomed with F12 |
 | `-42` | Scrolled back 42 lines |

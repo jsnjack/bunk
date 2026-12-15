@@ -75,21 +75,45 @@ func TestGitHead(t *testing.T) {
 	dangling := filepath.Join(root, "dangling")
 	write(filepath.Join(dangling, ".git"), "gitdir: "+filepath.Join(root, "gone")+"\n")
 
-	for _, tc := range []struct{ dir, repo, branch string }{
-		{mainRepo, "bunk", "shared-core"},
-		{filepath.Join(mainRepo, "internal", "session"), "bunk", "shared-core"},
-		{linked, "bunk", "bunk-gui"},
-		{detached, "detached", "0123456"},
-		{sandboxed, "bunk", "shared-core"},
-		{emptyTop, "", ""},
-		{junk, "", ""},
-		{dangling, "", ""},
-		{root, "", ""},
-		{"", "", ""},
+	for _, tc := range []struct{ dir, root, repo, branch string }{
+		{mainRepo, mainRepo, "bunk", "shared-core"},
+		{filepath.Join(mainRepo, "internal", "session"), mainRepo, "bunk", "shared-core"},
+		{linked, linked, "bunk", "bunk-gui"},
+		{detached, detached, "detached", "0123456"},
+		{sandboxed, mainRepo, "bunk", "shared-core"},
+		{emptyTop, "", "", ""},
+		{junk, "", "", ""},
+		{dangling, "", "", ""},
+		{root, "", "", ""},
+		{"", "", "", ""},
 	} {
+		if root, _, _ := gitCheckout(tc.dir); root != tc.root {
+			t.Errorf("gitCheckout(%q) has root %q, want %q", tc.dir, root, tc.root)
+		}
 		repo, branch := GitHead(tc.dir)
 		if repo != tc.repo || branch != tc.branch {
 			t.Errorf("GitHead(%q) = %q, %q; want %q, %q", tc.dir, repo, branch, tc.repo, tc.branch)
+		}
+	}
+}
+
+// TestSharesCheckout: two agents share a checkout only when both work in
+// the same local work tree; a linked worktree is a checkout of its own.
+func TestSharesCheckout(t *testing.T) {
+	t.Parallel()
+	at := func(agent, checkout string) Status { return Status{Agent: agent, Repo: "bunk", Checkout: checkout} }
+	for _, tc := range []struct {
+		name string
+		a, b Status
+		want bool
+	}{
+		{"same checkout", at("claude", "/src/bunk"), at("codex", "/src/bunk"), true},
+		{"linked worktree", at("claude", "/src/bunk"), at("codex", "/src/bunk-wt"), false},
+		{"no agent in one", at("claude", "/src/bunk"), at("", "/src/bunk"), false},
+		{"outside git, or remote", at("claude", ""), at("codex", ""), false},
+	} {
+		if got := tc.a.SharesCheckout(&tc.b); got != tc.want {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }

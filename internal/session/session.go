@@ -129,6 +129,7 @@ type Session struct {
 	hooked            bool        // the foreground agent reports through hooks: inference never says done
 	hookedPGID        int         // foreground process group when the agent last reported
 	cwd, repo, branch string      // foreground cwd and its git work tree
+	checkout          string      // that work tree's root directory (Status.Checkout)
 	agentGone         bool        // the failed agent has exited; keep showing it
 	lastAgent         string      // the agent that most recently left the foreground
 	agentLeft         time.Time   // when lastAgent left

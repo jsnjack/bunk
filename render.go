@@ -152,6 +152,8 @@ func (app *App) render() {
 	app.relayAgents(root, active)
 
 	// Zoomed mode: draw only the zoomed pane, no borders.
+	noteShared(root)
+
 	if zp := app.zoomedPane; zp != nil {
 		// Skip rendering mid DEC 2026 sync update — avoids flushing a blank
 		// frame after \x1b[2J but before the app has drawn its content.

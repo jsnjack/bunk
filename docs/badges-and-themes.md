@@ -39,6 +39,16 @@ the code.
     program. A multiplexer in the foreground (bunk, tmux, zellij, screen)
     gets none either: the badge would cover the badges it draws itself.
     The theme oracle predates it and skips its role.
+  - The shared checkout badge (`RoleShared`, `Input.Shared`) says where
+    another agent works in the same git checkout: `tab 2` or `this tab` in
+    bunk-gui, `another pane` in the TUI. `session.Status.SharesCheckout`
+    compares `Status.Checkout`, the root of the work tree, so linked
+    worktrees of one repository are apart. It is laid out after every
+    other badge, the where badge included, and shortens to `shared`, so
+    it never hides one; it also leaves the notice its room. bunk-gui's
+    `syncShared` (`sharedcheckout.go`) runs from `refreshChrome`, because
+    the badge names tabs by their number; the TUI's is `noteShared`. The
+    theme oracle predates the badge and skips it.
   - Add a badge in `internal/badges`, never in one front end, and add a case
     to `badgetest.Cases`. `TestBadgeParityTUI` and `TestBadgeParityGUI` both
     draw every case, so the front ends cannot drift apart. The one

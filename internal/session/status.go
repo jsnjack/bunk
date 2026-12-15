@@ -49,6 +49,7 @@ type Status struct {
 	Cwd       string
 	Repo      string // git work tree holding Cwd; a linked worktree reports its main repository
 	Branch    string // checked-out branch, or a short commit hash when detached
+	Checkout  string // root directory of the local git work tree holding Cwd, its own for a linked worktree; "" for a remote agent
 	Container string // e.g. "toolbox fedora"; "" outside containers
 	SSHHost   string
 	// Host is the machine a remote agent runs on, from its in-band report;
@@ -138,6 +139,7 @@ func (s *Session) Status() Status {
 		Cwd:      s.cwd,
 		Repo:     s.repo,
 		Branch:   s.branch,
+		Checkout: s.checkout,
 		SSHHost:  s.SSHHost,
 		Command:  s.ended,
 		Running:  s.running(v.agent != ""),
@@ -149,12 +151,19 @@ func (s *Session) Status() Status {
 		st.Progress = v.progress
 	}
 	if r := v.remote; r != (remoteAgent{}) {
-		st.Host, st.Cwd, st.Repo, st.Branch = r.host, r.cwd, r.repo, r.branch
+		st.Host, st.Cwd, st.Repo, st.Branch, st.Checkout = r.host, r.cwd, r.repo, r.branch, ""
 	}
 	if s.ContainerType != "" {
 		st.Container = strings.TrimSpace(s.ContainerType + " " + s.ContainerID)
 	}
 	return st
+}
+
+// SharesCheckout reports whether agents run in both sessions and work in
+// the same local git checkout, where each can overwrite the other's files.
+// Linked worktrees of one repository are separate checkouts.
+func (st *Status) SharesCheckout(o *Status) bool {
+	return st.Agent != "" && o.Agent != "" && st.Checkout != "" && st.Checkout == o.Checkout
 }
 
 // Ack is how the user met a session's agent.
@@ -443,15 +452,21 @@ func (s *Session) agentFromProcess(name string, argv []string) string {
 // name and checked-out branch, or a short commit hash when HEAD is detached.
 // A linked worktree reports its main repository.
 func GitHead(dir string) (repo, branch string) {
+	_, repo, branch = gitCheckout(dir)
+	return repo, branch
+}
+
+// gitCheckout is GitHead with the work tree's root directory.
+func gitCheckout(dir string) (root, repo, branch string) {
 	if dir == "" {
-		return "", ""
+		return "", "", ""
 	}
 	for d := filepath.Clean(dir); ; d = filepath.Dir(d) {
 		if repo, branch, ok := gitRepo(d); ok {
-			return repo, branch
+			return d, repo, branch
 		}
 		if parent := filepath.Dir(d); parent == d {
-			return "", ""
+			return "", "", ""
 		}
 	}
 }
@@ -722,7 +737,7 @@ func (s *Session) refreshStatus(shellPid, pgid int, name string, pgidChanged boo
 		}
 	}
 	cwd := s.Cwd()
-	repo, branch := GitHead(cwd)
+	checkout, repo, branch := gitCheckout(cwd)
 	remote := isRemoteClient(name)
 
 	now := time.Now()
@@ -746,7 +761,7 @@ func (s *Session) refreshStatus(shellPid, pgid int, name string, pgidChanged boo
 	} else if s.agentGone {
 		agent = s.agent
 	}
-	changed := agent != s.agent || cwd != s.cwd || repo != s.repo || branch != s.branch
+	changed := agent != s.agent || cwd != s.cwd || repo != s.repo || branch != s.branch || checkout != s.checkout
 	if pgidChanged && s.report.state != AgentNone && (pgid <= 0 || pgid != s.report.pgid) {
 		// The process group that reported has left the foreground.
 		s.report = agentReport{}
@@ -797,7 +812,7 @@ func (s *Session) refreshStatus(shellPid, pgid int, name string, pgidChanged boo
 		// A new agent starts with a clean slate.
 		s.needsYou, s.failed, s.notice = false, false, ""
 	}
-	s.agent, s.cwd, s.repo, s.branch = agent, cwd, repo, branch
+	s.agent, s.cwd, s.repo, s.branch, s.checkout = agent, cwd, repo, branch, checkout
 	s.noteForeground(shellPid, pgid, name, argv, pgidChanged, now)
 	if s.takeAgentChange(now) {
 		changed = true

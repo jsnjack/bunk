@@ -41,6 +41,7 @@ func TestBadgeParityGUI(t *testing.T) {
 				p.st.Host = in.SSHHost // a remote agent reported where it works
 			}
 			p.tv.sbOff, p.tv.cols, p.tv.alt = in.ScrollOffset, in.Width, in.AltScreen
+			p.shared = in.Shared
 			if in.Zoomed {
 				p.tab.zoom = p
 			}
@@ -122,7 +123,7 @@ func inputOf(r badgeInputReport) badges.Input {
 	return badges.Input{Passthrough: r.Passthrough, ScrollOffset: r.Scroll, Agent: r.Agent, State: stateNames[r.State],
 		Notice: r.Notice, Process: r.Process, ContainerType: r.ContainerType, ContainerID: r.ContainerID,
 		SSHHost: r.SSHHost, Zoomed: r.Zoomed, Flash: r.Flash, Width: r.Width,
-		CommandState: stateNames[r.CommandState], Command: r.Command, Where: r.Where, AltScreen: r.AltScreen}
+		CommandState: stateNames[r.CommandState], Command: r.Command, Where: r.Where, AltScreen: r.AltScreen, Shared: r.Shared}
 }
 
 // checkBadgeRows checks every shown pane of a snapshot. The badge input is

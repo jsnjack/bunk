@@ -208,6 +208,8 @@ cmd/bunk-gui/       GTK4 GUI front end (own Go module; cgo; not built by make ch
                     job from the tray
   agenttabs.go      Agents' requests for tabs: the approval banner, opening
                     the tabs in the background, their states for --wait
+  sharedcheckout.go The shared checkout badge: where else in the window an
+                    agent works in a pane's checkout
   prefs_hooks.go    The Agents page's Setup (each agent's hooks and skill, Set
                     up, Copy snippet) and the banner for an agent without them
   panel.go          The document panel per tab: documents and previews,

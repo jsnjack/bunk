@@ -151,6 +151,7 @@ func (p *Pane) badgeInput() badges.Input {
 	in.Zoomed = p.tab != nil && p.tab.zoom == p
 	in.Flash = p.flash
 	in.Where, in.AltScreen = p.whereOf(st), p.tv.alt
+	in.Shared = p.shared
 	in.Width = p.tv.cols
 	return in
 }

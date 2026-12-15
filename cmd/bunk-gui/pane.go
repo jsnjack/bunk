@@ -105,6 +105,8 @@ type Pane struct {
 	// agentTab: an agent's request opened the pane's tab with this pane
 	// (agenttabs.go); nil otherwise.
 	agentTab *agentTab
+	// shared is the shared checkout badge's text; syncShared keeps it.
+	shared string
 
 	// Restore (restore.go): whether the user typed into the pane, and the
 	// newest output its saved scrollback holds (outLast then); histSaved

@@ -60,6 +60,8 @@ func BadgeInks(role badges.Role) (fg, bg Ink, bold bool) {
 		return fixed(AgentIdle), fixed(AgentBadge), false
 	case badges.RoleFailed:
 		return fixed(AgentFailed), fixed(AgentBadge), true
+	case badges.RoleShared:
+		return fixed(AgentNeeds), fixed(AgentBadge), false
 	case badges.RoleNeedsYou:
 		return fixed(AgentInk), fixed(AgentNeeds), true
 	case badges.RoleDone:

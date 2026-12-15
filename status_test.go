@@ -27,7 +27,7 @@ type badgeState struct {
 	flashOn                   bool // the flash has not expired
 	width                     int
 	mark                      alert.Mark
-	where                     string
+	where, shared             string
 	alt                       bool // the alternate screen is on
 }
 
@@ -43,7 +43,7 @@ func (s badgeState) apply(p *Pane) {
 		}
 	}
 	p.x, p.y, p.w = 0, 0, s.width
-	p.where = s.where
+	p.where, p.shared = s.where, s.shared
 	alt := "\x1b[?1049l"
 	if s.alt {
 		alt = "\x1b[?1049h"
@@ -162,6 +162,22 @@ func TestBadgesMatchOldRenderer(t *testing.T) {
 	}
 }
 
+// TestSharedLabel: only the panes whose agents work in one checkout say
+// so.
+func TestSharedLabel(t *testing.T) {
+	sts := []session.Status{
+		{Agent: "claude", Checkout: "/src/bunk"},
+		{Agent: "codex", Checkout: "/src/bunk-wt"},
+		{Agent: "codex", Checkout: "/src/bunk"},
+		{Checkout: "/src/bunk"},
+	}
+	for i, want := range []string{anotherPane, "", anotherPane, ""} {
+		if got := sharedLabel(sts, i); got != want {
+			t.Errorf("pane %d: %q, want %q", i, got, want)
+		}
+	}
+}
+
 // TestBadgeParityTUI draws the shared cases (badgetest.Cases) through the
 // TUI: each badge's text at its place from the right edge, in its role's
 // style, nothing else on the row. bunk-gui's TestBadgeParityGUI checks the
@@ -178,7 +194,7 @@ func TestBadgeParityTUI(t *testing.T) {
 			s := badgeState{pass: in.Passthrough, scroll: in.ScrollOffset, agent: paneAgent{in.Agent, in.State, in.Notice},
 				process: in.Process, ctype: in.ContainerType, cid: in.ContainerID, host: in.SSHHost,
 				zoomed: in.Zoomed, flash: in.Flash, flashOn: true, width: in.Width,
-				mark: alert.Mark{State: in.CommandState, Name: in.Command}, where: in.Where, alt: in.AltScreen}
+				mark: alert.Mark{State: in.CommandState, Name: in.Command}, where: in.Where, shared: in.Shared, alt: in.AltScreen}
 			s.apply(p)
 			const cols = 140
 			scr := simScreen(t, cols, 2)

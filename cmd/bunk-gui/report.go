@@ -274,6 +274,7 @@ type badgeInputReport struct {
 	Command       string `json:"command"`
 	Where         string `json:"where"`
 	AltScreen     bool   `json:"alt_screen"`
+	Shared        string `json:"shared"`
 }
 
 // writerReport is what the session's PTY writer holds for a child that
@@ -860,7 +861,8 @@ func (a *App) paneReport(g winGeom, ox, oy int, p *Pane) paneReport {
 	r.BadgeInput = badgeInputReport{Passthrough: in.Passthrough, Scroll: in.ScrollOffset, Agent: in.Agent,
 		State: stateName[in.State], Notice: in.Notice, Process: in.Process, ContainerType: in.ContainerType,
 		ContainerID: in.ContainerID, SSHHost: in.SSHHost, Zoomed: in.Zoomed, Flash: in.Flash, Width: in.Width,
-		CommandState: stateName[in.CommandState], Command: in.Command, Where: in.Where, AltScreen: in.AltScreen}
+		CommandState: stateName[in.CommandState], Command: in.Command, Where: in.Where, AltScreen: in.AltScreen,
+		Shared: in.Shared}
 	r.CommandMark = commandMarkReport{State: stateName[p.mark.State], Name: p.mark.Name, Summary: p.mark.Summary}
 	r.Badges = []badgeReport{}
 	for _, b := range p.badgeLabels {

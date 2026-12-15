@@ -43,6 +43,7 @@ const (
 	RoleJobDone         // a job that succeeded
 	RoleJobFailed       // a job that failed
 	RoleJobTray         // the jobs that do not fit, counted by state
+	RoleShared          // another agent works in the agent's checkout
 )
 
 var roleNames = [...]string{
@@ -52,13 +53,13 @@ var roleNames = [...]string{
 	RoleSudo: "sudo", RoleSSH: "ssh", RoleContainer: "container", RoleMosh: "mosh",
 	RoleZoom: "zoom", RoleFlash: "flash", RoleWhere: "where",
 	RoleJobRunning: "job-running", RoleJobNeeds: "job-needs", RoleJobDone: "job-done", RoleJobFailed: "job-failed",
-	RoleJobTray: "job-tray",
+	RoleJobTray: "job-tray", RoleShared: "shared",
 }
 
 // Roles lists every role a badge can have.
 var Roles = []Role{RolePass, RoleScroll, RoleWorking, RoleIdle, RoleNeedsYou, RoleDone, RoleFailed,
 	RoleSudo, RoleSSH, RoleContainer, RoleMosh, RoleZoom, RoleFlash, RoleWhere,
-	RoleJobRunning, RoleJobNeeds, RoleJobDone, RoleJobFailed, RoleJobTray}
+	RoleJobRunning, RoleJobNeeds, RoleJobDone, RoleJobFailed, RoleJobTray, RoleShared}
 
 // String returns the role's name, such as "pass" or "agent-needs".
 func (r Role) String() string {
@@ -185,6 +186,10 @@ type Input struct {
 	// each after the context badge, or a count in the tray (Layout). An
 	// entry with State AgentNone is empty.
 	Jobs [MaxJobs]Job
+	// Shared says where another agent works in the same git checkout as
+	// the pane's, such as "tab 2" (session.Status.SharesCheckout); "" when
+	// none does.
+	Shared string
 }
 
 // MaxJobs is how many jobs a pane's badges count.
@@ -298,13 +303,16 @@ type candidate struct {
 //	bunk ⎇ main       where an agent or a full-screen program works
 //	ZOOM              the pane is zoomed
 //	COPIED            a flash message
+//	shared checkout · tab 2  another agent works in the same git checkout
 //
 // A badge that does not fit hides itself and every badge after it, except
 // the where badge: it takes what room the others leave, cut to fit, and
 // gives up alone. The agent badge drops the agent's name, then its label,
 // before it gives up. The where badge, then the notice, take the room
 // left over, up to two thirds of the row, so the pane's own top line stays
-// partly visible.
+// partly visible. The shared checkout badge comes last of all: it shortens
+// to leave the where badge whole and the notice up to noticeKeep cells, and
+// shows only when every other badge does.
 //
 // Jobs fit as a group (layJobs): those waiting for input and those that
 // failed come first, beside the agent and by name, then running jobs, then
@@ -361,6 +369,7 @@ func Layout(in Input) Row {
 	used := 0
 	whereAt := -1 // where the where badge goes: after the jobs, once they all fit
 	keep := 0     // the notice's room that the jobs leave
+	all := false  // every badge so far fits
 	for i := 0; i <= len(cands); i++ {
 		if i == jobsAt {
 			if agentAt >= 0 && agentAt < len(row.Badges) && in.Notice != "" && row.Badges[agentAt].Text == cands[agentAt].forms[0] {
@@ -385,6 +394,7 @@ func Layout(in Input) Row {
 			whereAt = len(row.Badges)
 		}
 		if i == len(cands) {
+			all = true
 			break
 		}
 		c := cands[i]
@@ -405,6 +415,28 @@ func Layout(in Input) Row {
 		if spare := max(used, room*2/3) - used - 2; spare >= minWhereCells || spare >= uniseg.StringWidth(in.Where) {
 			text := " " + fitCells(in.Where, spare) + " "
 			row.Badges = slices.Insert(row.Badges, whereAt, Badge{Text: text, Role: RoleWhere})
+			used += uniseg.StringWidth(text)
+		}
+	}
+	if in.Shared != "" && in.State != session.AgentNone && all {
+		limit := max(used, room*2/3)
+		notice := 0 // what the notice below needs, when it has room to show
+		if keep > 0 && limit-used-uniseg.StringWidth(noticeSep) >= minNoticeCells {
+			notice = keep
+		}
+		const short = " shared "
+		text := ""
+		for _, f := range []string{" shared checkout · " + in.Shared + " ", " shared checkout ", short} {
+			if used+uniseg.StringWidth(f)+notice <= limit {
+				text = f
+				break
+			}
+		}
+		if text == "" && notice == 0 && used+uniseg.StringWidth(short) <= room {
+			text = short
+		}
+		if text != "" {
+			row.Badges = append(row.Badges, Badge{Text: text, Role: RoleShared})
 			used += uniseg.StringWidth(text)
 		}
 	}

@@ -64,6 +64,8 @@ func kind(r badges.Role) int {
 		return 5
 	case badges.RoleFlash:
 		return 6
+	case badges.RoleShared:
+		return 7
 	}
 	return -1
 }
@@ -93,6 +95,7 @@ func TestLayoutRules(t *testing.T) {
 			Flash:         pick("", badges.Copied),
 			Where:         pick("", "~", "bunk ⎇ master", "~/src/リポジトリ", strings.Repeat("w", 90)),
 			AltScreen:     rng.IntN(4) == 0,
+			Shared:        pick("", "", "tab 2", "another pane"),
 			Width:         rng.IntN(130),
 		}
 		name := fmt.Sprintf("%d %+v", i, in)
@@ -111,7 +114,7 @@ func TestLayoutRules(t *testing.T) {
 			0: in.Passthrough, 1: in.ScrollOffset > 0, 2: in.State != session.AgentNone,
 			3: in.ContainerType != "" || slices.Contains([]string{"ssh", "mosh", "sudo", "su"}, in.Process),
 			4: in.Where != "" && (in.Agent != "" && in.State != session.AgentNone || in.AltScreen),
-			5: in.Zoomed, 6: in.Flash != "",
+			5: in.Zoomed, 6: in.Flash != "", 7: in.Shared != "" && in.State != session.AgentNone,
 		}
 		last := -1
 		for _, b := range row.Badges {
@@ -133,7 +136,11 @@ func TestLayoutRules(t *testing.T) {
 				if text != in.Where && (!strings.HasSuffix(text, "…") || !strings.HasPrefix(in.Where, strings.TrimSuffix(text, "…"))) {
 					t.Fatalf("%s: where badge %q is not %q or its start", name, b.Text, in.Where)
 				}
-				if room := in.Width - row.Inset; text != in.Where && row.Cells() > room*2/3 {
+				cells := row.Cells()
+				if b := row.Badges[len(row.Badges)-1]; b.Role == badges.RoleShared {
+					cells -= uniseg.StringWidth(b.Text) // laid out after the where badge
+				}
+				if room := in.Width - row.Inset; text != in.Where && cells > room*2/3 {
 					t.Fatalf("%s: a cut where badge takes the row past two thirds: %q", name, row.Badges)
 				}
 			}

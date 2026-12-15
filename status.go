@@ -38,7 +38,7 @@ func drawAllPaneStatus(scr tcell.Screen, n *Node, active *Pane, rt resolvedTheme
 // p.mu must be held by the caller.
 func statusOverlayKeyLocked(p *Pane, now time.Time) string {
 	tempActive := !p.statusMsgEnd.IsZero() && now.Before(p.statusMsgEnd) && p.statusMsg != ""
-	return fmt.Sprintf("%t|%t|%s|%s|%s|%s|%s|%s|%d|%s|%d|%s|%s|%t",
+	return fmt.Sprintf("%t|%t|%s|%s|%s|%s|%s|%s|%d|%s|%d|%s|%s|%s|%t",
 		p.passthrough,
 		tempActive,
 		p.statusMsg,
@@ -52,8 +52,40 @@ func statusOverlayKeyLocked(p *Pane, now time.Time) string {
 		p.mark.State,
 		p.mark.Name,
 		p.where,
+		p.shared,
 		p.Term.Mode()&vt10x.ModeAltScreen != 0,
 	)
+}
+
+// anotherPane is where bunk's shared checkout badge says the other agent
+// works: panes have no names here.
+const anotherPane = "another pane"
+
+// noteShared marks the panes under root whose agents share a git checkout
+// with another pane's agent, for their badges.
+func noteShared(root *Node) {
+	leaves := root.leaves()
+	sts := make([]session.Status, len(leaves))
+	if len(leaves) > 1 {
+		for i, n := range leaves {
+			sts[i] = n.pane.Status()
+		}
+	}
+	for i, n := range leaves {
+		n.pane.Lock()
+		n.pane.shared = sharedLabel(sts, i)
+		n.pane.Unlock()
+	}
+}
+
+// sharedLabel is the shared checkout text of the pane with status sts[i].
+func sharedLabel(sts []session.Status, i int) string {
+	for j := range sts {
+		if j != i && sts[i].SharesCheckout(&sts[j]) {
+			return anotherPane
+		}
+	}
+	return ""
 }
 
 // userHome is the user's home directory, which the where badge shows as
@@ -155,6 +187,7 @@ func drawPaneStatus(scr tcell.Screen, p *Pane, isActive bool, rt resolvedTheme, 
 		Command:       p.mark.Name,
 		Zoomed:        zoomed,
 		Where:         p.where,
+		Shared:        p.shared,
 		AltScreen:     p.Term.Mode()&vt10x.ModeAltScreen != 0,
 		Width:         p.w,
 	}
