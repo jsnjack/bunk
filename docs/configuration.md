@@ -175,10 +175,10 @@ shell starts its first tabs there too, unless `--working-directory` names
 another; with `current` it starts them in bunk-gui's working directory. `rail_peek_delay` is how many
 milliseconds Alt is held alone before the collapsed rail labels its tabs
 (`railpeek.go`), 0 to 2000 and 200 by default; the delay lets Alt+A or a
-shell's Alt+B finish without the labels flashing. `jobs` is how a command
-an agent runs with `bunk-gui run` shows: `"panes"` (the default) or
-`"badges"` (`jobpane.go`, docs/features.md); a change applies to jobs that
-start afterwards. Every key reloads live
+shell's Alt+B finish without the labels flashing. `jobs` controls how
+commands started with `bunk-gui run` appear. The default is `"badges"`.
+Set it to `"panes"` to open [job panes](features.md#job-panes) for subsequent
+commands. Every key reloads live
 (`configwatch.go`); turning `restore` on gives a window that started
 without it a slot, so it saves from then on. A new key gets a control in
 Preferences (`prefs.go`), a field in `prefsReport` and a step in

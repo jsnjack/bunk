@@ -56,19 +56,24 @@ input and drawing.
 
 ## Building
 
-bunk-gui needs Linux, Go 1.26, gcc, GTK 4, libadwaita and OpenGL 3.3. On
-Fedora:
+bunk-gui runs on Linux with OpenGL 3.3. Building it requires Go 1.26 or
+later, a C compiler, Make, pkg-config and the development files for GTK 4,
+libadwaita and WebKitGTK 6. On Fedora, run these commands from the repository
+root.
 
 ```bash
-sudo dnf install golang gcc gtk4-devel libadwaita-devel
-make build          # runs the tests, then writes bin/bunk and bin/bunk-gui
+sudo dnf install golang gcc make pkgconf-pkg-config gtk4-devel libadwaita-devel webkitgtk6.0-devel
+make gui
 bin/bunk-gui
 ```
 
-`make gui` rebuilds only `bin/bunk-gui`, without tests. `make rpm` builds a
-Fedora RPM in `bin/rpmbuild` from a bunk-gui that `go build` compiles with the
-build cache, so a rebuild takes seconds. It runs no tests; `make check-all` is
-the gate. `make release` attaches this RPM to the GitHub release.
+`make gui` builds only `bin/bunk-gui`, without tests. To build both programs,
+install the [test dependencies](#testing) and run `make build`. It runs the
+tests and writes `bin/bunk` and `bin/bunk-gui`.
+
+`make rpm` uses the Go build cache to build a Fedora RPM in `bin/rpmbuild`.
+It skips tests. Run `make check-all` for full validation. `make release`
+attaches the RPM to the GitHub release.
 
 ## Testing
 
