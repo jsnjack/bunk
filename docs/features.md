@@ -135,7 +135,7 @@ setting (Preferences › Agents › Long commands show as) chooses how:
   (`◐ npm install needs you`). Click the badge to see how it goes and its
   last lines; Show pane opens its job pane, and Close closes a job that
   has ended. A failed job keeps no pane: its badge and last lines stay
-  until you close it or the agent runs the same command again.
+  until you close it, or it goes as the next point says.
 - Job badges sit beside the agent's badge in the order that matters:
   jobs that wait for input, then failures, then running jobs, then done
   ones, each in the order they started. When the pane is too narrow for
@@ -150,10 +150,19 @@ setting (Preferences › Agents › Long commands show as) chooses how:
   a command that succeeds sooner never shows. The pane closes 5 seconds
   after CMD succeeds, but not while you are in it: it has the focus or
   the pointer, you scrolled back or selected text. A pane whose command
-  failed stays until you close it.
+  failed stays until you close it, or it goes as the next point says.
 - Either way, a command that waits for input, such as `Proceed? [y/N]`,
   opens its pane at once, and its badge says `needs you` until you
   answer.
+- Finished jobs are news only while you watch them, so old failures do
+  not make a tab look broken:
+  - When the agent runs the same command again, or a later job of its
+    succeeds in the same directory (or one inside or above it), its
+    earlier failures there go: their badges at once, their panes as a
+    success's do.
+  - A minute after you leave a tab, its finished jobs go, and a job that
+    ends in a tab you left over a minute ago leaves nothing behind. Jobs
+    that still run, or wait for input, stay in every tab.
 
 - The pane shows CMD's output with its colours and progress bars. Click
   in to answer a prompt or press Ctrl+C; your keys reach CMD.

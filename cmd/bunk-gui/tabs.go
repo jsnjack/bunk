@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"math"
 	"os"
+	"time"
 	"unsafe"
 
 	coreglib "github.com/diamondburned/gotk4/pkg/core/glib"
@@ -45,6 +46,10 @@ type Tab struct {
 	// jobsHidden: the user hid the tab's job panes (jobpane.go); new ones
 	// join them hidden.
 	jobsHidden bool
+	// left is when the user last left the tab for another; zero for a
+	// tab never shown. Its finished jobs go once it has been out of sight
+	// for the away delay (tidyAway).
+	left time.Time
 }
 
 // node is a BSP tree node: a pane (leaf) or a split of two subtrees.
@@ -277,7 +282,11 @@ func (a *App) selectTab(t *Tab) {
 	if a.find != nil && a.find.p.tab != t {
 		a.closeFind()
 	}
+	prev := a.active
 	a.active = t
+	if prev != nil && prev != t {
+		a.leaveTab(prev)
+	}
 	a.stack.SetVisibleChild(t.page)
 	if t.focus != nil {
 		t.focus.widget.GrabFocus()

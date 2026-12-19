@@ -646,10 +646,34 @@ panel gives the panes their width back.
     back where it was, say in the document panel. A failed job's pane
     stays until the user closes it or a later job takes its place, except
     a ghost's, which leaves only its badge.
-  - `--job-delays REVEAL,CLOSE,QUIET` (hidden, `2s,5s,1500ms`) sets the
-    three delays; 0 shows at once, never closes and never looks for
-    input. `TestGUIJobPanes` and `TestGUIJobPaneReuse` pass `0,0,0`, so
-    they see the layout without the timers.
+  - Finished jobs are news only while someone watches, because a
+    success leaves at once and a failure stays: without these two rules
+    a tab whose last run passed shows only the failures of the attempts
+    before it, and looks broken.
+    - A success supersedes the agent's earlier failures
+      (`supersedeFailures`, `superseded`): those whose command ended
+      before the success's started, in the same directory or one inside
+      or above it (`relatedDirs`). Their badges go (`dropEndedJobs`) and
+      their panes close as a success's do (`closeJobLater`). The order
+      comes from Run's own times, `Started` in job.json and the exit
+      file's time (`jobs.EndedAt`), because the window sees a job end
+      only once job-attach exits, which can be after the agent's next
+      job started; a job without them goes by the window's. A failure
+      that overlaps the success, say tests run beside a lint, stays.
+    - A tab the user left for the away delay (1 minute) is away
+      (`tabAway`, `Tab.left`, which `selectTab` sets through
+      `leaveTab`); a tab never shown is away from the start.
+      `tidyAway` then closes its finished job panes with `closeJob` and
+      drops its failed ghosts' badges, and `jobEnded` calls it for every
+      job that ends there, so the job leaves nothing. Running jobs and
+      jobs that wait for input stay. A zoomed tab keeps its finished job
+      panes, since closing a pane ends the zoom, and so does a job the
+      user peeks at.
+  - `--job-delays REVEAL,CLOSE,QUIET[,AWAY]` (hidden, `2s,5s,1500ms,1m`)
+    sets the four delays; 0 shows at once, never closes, never looks for
+    input and never tidies a tab left; without AWAY it is 0.
+    `TestGUIJobPanes` and `TestGUIJobPaneReuse` pass `0,0,0`, so they
+    see the layout without the timers.
   - A new job takes the place of a finished job pane of the same agent
     (`reusedJobPane`, `replaceJob`), so reruns do not pile up: the pane
     whose job ran the same argv in the same directory, whatever its
@@ -689,9 +713,14 @@ panel gives the panes their width back.
     runs six jobs in a 40-column pane: the failure by name, three running
     badges and the tray, the hand pointer over it, the list with the
     failure first and every row's last line, Close finished, and the
-    rail's jobs line. `TestInSight` checks the tree the rail draws.
-    `TestJobWaits`, `TestJobVisibility` and `TestLastLines` check the
-    rules case by case.
+    rail's jobs line. `TestGUIJobAway` checks that a success takes away
+    a failed badge and a failed pane in the same directory but not one
+    in another checkout, that a return within the away delay keeps a
+    failure, and that past it the failure goes, a running job stays and
+    a job that fails leaves nothing. `TestInSight` checks the tree the
+    rail draws. `TestJobWaits`, `TestJobVisibility`, `TestLastLines`,
+    `TestSuperseded` and `TestRelatedDirs` check the rules case by
+    case.
 
 ## Agent tabs
 

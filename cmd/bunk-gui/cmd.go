@@ -100,7 +100,7 @@ func init() {
 	f.BoolVar(&opts.offerRestore, "offer-restore", true, "offer the windows of the last session back")
 	f.StringVar(&opts.script, "do", "", "run test `ACTIONS` on the main thread, e.g. '1s scroll 10; 2s dump x.png' (see script.go)")
 	f.StringVar(&opts.report, "report", "", "on exit, write a JSON record of the run (state snapshots, marks, latencies) to `FILE`")
-	f.StringVar(&opts.jobDelays, "job-delays", defaultJobDelays, "job panes: show after `REVEAL,CLOSE,QUIET` (Go durations; 0 shows at once, never closes, never asks)")
+	f.StringVar(&opts.jobDelays, "job-delays", defaultJobDelays, "job panes: show after `REVEAL,CLOSE,QUIET[,AWAY]` (Go durations; 0 shows at once, never closes, never asks, never tidies a tab left)")
 	f.DurationVar(&opts.panelSuspend, "panel-suspend", defaultPanelSuspend, "end the page of a document panel out of sight this long; it loads again when shown (0: never)")
 	f.StringVar(&opts.agentHome, "agent-home", "", "read the agents' hook configuration under `DIR`, not the home directory")
 	f.BoolVar(&opts.verify, "verify", false, "on exit, check texel:pixel mapping through GSK")

@@ -168,6 +168,19 @@ func cleanTitle(s string) string {
 	return string(kept)
 }
 
+// EndedAt is when Run recorded the command's exit status in dir, a job
+// directory of root's: when the command ended. ok is false before then.
+func EndedAt(root, dir string) (at time.Time, ok bool) {
+	if checkDir(root, dir) != nil {
+		return time.Time{}, false
+	}
+	fi, err := os.Lstat(filepath.Join(dir, fileExit))
+	if err != nil || !fi.Mode().IsRegular() {
+		return time.Time{}, false
+	}
+	return fi.ModTime(), true
+}
+
 // Remove takes a job directory away, once its pane is closed.
 func Remove(root, dir string) {
 	if checkDir(root, dir) == nil {

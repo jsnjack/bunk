@@ -50,22 +50,25 @@ const (
 // how long a command runs before its pane shows with jobs = "panes"; close,
 // how long a pane stays after its command succeeded; quiet, how long a
 // command is silent before its screen counts as waiting for input
-// (jobWaits). Zero shows at once, never closes and never asks.
-type jobDelays struct{ reveal, close, quiet time.Duration }
+// (jobWaits); away, how long a tab is out of sight before its finished
+// jobs go (tidyAway). Zero shows at once, never closes, never asks and
+// never tidies.
+type jobDelays struct{ reveal, close, quiet, away time.Duration }
 
 // defaultJobDelays is --job-delays' default.
-const defaultJobDelays = "2s,5s,1500ms"
+const defaultJobDelays = "2s,5s,1500ms,1m"
 
 // jobPollMs is how often watchJobInput looks at the running jobs.
 const jobPollMs = 250
 
-// parseJobDelays reads --job-delays: three Go durations, comma-separated.
+// parseJobDelays reads --job-delays: three or four Go durations,
+// comma-separated; without the fourth, away is 0.
 func parseJobDelays(s string) (jobDelays, error) {
 	parts := strings.Split(s, ",")
-	if len(parts) != 3 {
-		return jobDelays{}, fmt.Errorf("%q: want REVEAL,CLOSE,QUIET", s)
+	if len(parts) != 3 && len(parts) != 4 {
+		return jobDelays{}, fmt.Errorf("%q: want REVEAL,CLOSE,QUIET[,AWAY]", s)
 	}
-	var ds [3]time.Duration
+	var ds [4]time.Duration
 	for i, part := range parts {
 		d, err := time.ParseDuration(strings.TrimSpace(part))
 		if err == nil && d < 0 {
@@ -76,7 +79,7 @@ func parseJobDelays(s string) (jobDelays, error) {
 		}
 		ds[i] = d
 	}
-	return jobDelays{reveal: ds[0], close: ds[1], quiet: ds[2]}, nil
+	return jobDelays{reveal: ds[0], close: ds[1], quiet: ds[2], away: ds[3]}, nil
 }
 
 // jobPane is what a job pane shows besides its terminal. A ghost whose
@@ -98,6 +101,10 @@ type jobPane struct {
 	exit  int      // its exit status, the command's, once ended
 	// start and end are when the pane opened and when job-attach exited.
 	start, end time.Time
+	// cmdStart and cmdEnd are when Run started the command (job.json) and
+	// recorded its status (the exit file's time), so that superseded can
+	// tell which of two jobs ran first; zero when unknown.
+	cmdStart, cmdEnd time.Time
 	// pending: jobs = "panes", and the command has not yet run for the
 	// reveal delay; a command that succeeds by then never shows.
 	pending bool
@@ -190,7 +197,7 @@ func (a *App) openJob(dir string) {
 	a.jobsOpened[dir] = true
 	args := []string{exe, "job-attach", dir}
 	t := owner.tab
-	jp := &jobPane{owner: owner, dir: dir, title: j.Title, argv: j.Argv, cwd: j.Cwd, start: time.Now()}
+	jp := &jobPane{owner: owner, dir: dir, title: j.Title, argv: j.Argv, cwd: j.Cwd, start: time.Now(), cmdStart: j.Started}
 	owner.dropEndedJobs(func(e *jobPane) bool { return slices.Equal(e.argv, j.Argv) && e.cwd == j.Cwd })
 	var np *Pane
 	shown := false // a rerun shows where its last run showed
@@ -729,7 +736,9 @@ func (t *Tab) lastJobOf(owner *Pane) *Pane {
 // jobEnded records that a job pane's job-attach exited, with the
 // command's status. A pane whose command failed stays, but a ghost's
 // closes and leaves its badge (retireGhost); one whose command succeeded
-// closes after the close delay, at once if it never showed.
+// closes after the close delay, at once if it never showed, and takes away
+// the failures it supersedes (supersedeFailures). In a tab the user has
+// been away from for the away delay, the job leaves nothing (tidyAway).
 func (a *App) jobEnded(p *Pane) {
 	if p.job.ended {
 		return
@@ -740,7 +749,13 @@ func (a *App) jobEnded(p *Pane) {
 	if ps := p.s.Cmd.ProcessState; ps != nil {
 		j.exit = ps.ExitCode()
 	}
+	if at, ok := jobs.EndedAt(a.jobsRoot, j.dir); ok {
+		j.cmdEnd = at
+	}
 	jobs.Remove(a.jobsRoot, j.dir)
+	if j.exit == 0 {
+		a.supersedeFailures(p)
+	}
 	switch {
 	case j.exit == 0 && j.pending:
 		// A command that succeeded before its pane showed never shows.
@@ -751,6 +766,11 @@ func (a *App) jobEnded(p *Pane) {
 		a.showJob(p) // a failure shows
 	case j.ghost:
 		coreglib.IdleAdd(func() { a.retireGhost(p) })
+	}
+	if t := p.tab; a.tabAway(t) {
+		// After what the switch started, so a failed ghost's badge goes
+		// too; tidyAway closes the pane itself if it comes first.
+		coreglib.IdleAdd(func() { a.tidyAway(t) })
 	}
 	a.syncJobBadges(p)
 	a.refreshChrome()
@@ -852,6 +872,105 @@ func (a *App) closeFinishedJobs(t *Tab) {
 			continue
 		}
 		a.closePane(p)
+	}
+}
+
+// superseded reports whether f, a failed job, is out of date because by,
+// a job that succeeded, ran after it: a job of the same agent's that
+// started once f's command had ended, in f's directory or one inside or
+// above it.
+func superseded(f, by *jobPane) bool {
+	if f == by || f.owner == nil || f.owner != by.owner || !f.ended || f.exit == 0 {
+		return false
+	}
+	end, start := f.cmdEnd, by.cmdStart
+	if end.IsZero() || start.IsZero() {
+		end, start = f.end, by.start // as the window saw them
+	}
+	return !end.After(start) && relatedDirs(f.cwd, by.cwd)
+}
+
+// relatedDirs reports whether a and b are the same directory or one is
+// inside the other.
+func relatedDirs(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	a, b = filepath.Clean(a), filepath.Clean(b)
+	inside := func(dir, parent string) bool {
+		return strings.HasPrefix(dir, strings.TrimSuffix(parent, "/")+"/")
+	}
+	return a == b || inside(a, b) || inside(b, a)
+}
+
+// supersedeFailures takes away the failed jobs that job pane p, whose
+// command succeeded, supersedes (superseded): their badges go, and their
+// panes close as a success's do, after the close delay and not while the
+// user is in them.
+func (a *App) supersedeFailures(p *Pane) {
+	j := p.job
+	o := j.owner
+	if o == nil || o.removeOnce {
+		return
+	}
+	o.dropEndedJobs(func(f *jobPane) bool { return superseded(f, j) })
+	for _, q := range p.tab.panes() {
+		if q == p || q.job == nil || q.removeOnce || !superseded(q.job, j) {
+			continue
+		}
+		slog.Debug("jobs: a success supersedes a failure", "pane", q.id, "title", q.job.title, "by", p.id)
+		if q.job.hidden() {
+			coreglib.IdleAdd(func() { a.closeJob(q) }) // a ghost not yet retired
+		} else {
+			a.closeJobLater(q)
+		}
+	}
+}
+
+// tabAway reports whether the user has been away from t for the away
+// delay: another tab is shown, and t was last shown that long ago, or
+// never.
+func (a *App) tabAway(t *Tab) bool {
+	d := a.cfg.delays.away
+	return d > 0 && t != nil && a.active != t && time.Since(t.left) >= d
+}
+
+// leaveTab records that the user left t for another tab, and tidies t
+// once they have been away for the away delay (tidyAway).
+func (a *App) leaveTab(t *Tab) {
+	t.left = time.Now()
+	d := a.cfg.delays.away
+	if d <= 0 {
+		return
+	}
+	coreglib.TimeoutAdd(uint(d.Milliseconds())+1, func() bool {
+		a.tidyAway(t) // a no-op if they came back, or left again since
+		return false
+	})
+}
+
+// tidyAway takes away the finished jobs of t, a tab the user has been
+// away from for the away delay (tabAway): they were only news while
+// someone watched. Failed ghosts' badges go, and finished job panes close
+// as closeJob closes them, keeping the focus where it is and a pane alone
+// in its tab; not while the tab is zoomed, since closing a pane ends a
+// zoom, nor one the user peeks at.
+func (a *App) tidyAway(t *Tab) {
+	if a.finished || a.tabIndex(t) < 0 || !a.tabAway(t) {
+		return
+	}
+	for _, p := range t.panes() {
+		p.dropEndedJobs(func(*jobPane) bool { return true })
+	}
+	if t.zoom != nil {
+		return
+	}
+	for _, p := range t.finishedJobs() {
+		if pk := a.jobPeek; pk != nil && pk.job == p.job {
+			continue
+		}
+		slog.Debug("jobs: finished job goes from a tab left", "pane", p.id, "title", p.job.title)
+		a.closeJob(p)
 	}
 }
 

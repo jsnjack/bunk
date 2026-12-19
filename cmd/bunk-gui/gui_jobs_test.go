@@ -243,6 +243,70 @@ func TestGUIJobKeepsFocus(t *testing.T) {
 	}
 }
 
+// TestGUIJobAway: finished jobs are news only while someone watches. A
+// later success in the same checkout takes away the failures before it:
+// a failed ghost's badge and a failed pane the user had shown, but not a
+// failure in another checkout. A tab the user leaves keeps its failures
+// for the away delay, and a return within it keeps them; past it, its
+// finished jobs go, a job that fails there leaves nothing, and a running
+// job stays.
+func TestGUIJobAway(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	root := filepath.Join(dir, "bunk-gui", "jobs")
+	other := t.TempDir() // another checkout: not the panes' directory, nor inside it
+	run := `"$BUNK_GUI_BIN" run --title `
+	runGUI(t, scenario{
+		cost: 2,
+		args: []string{"--size", "100x30", "--job-delays", "1s,1s,300ms,2s", "--tab", ""},
+		env: []string{"BUNK_GUI_JOBS_DIR=" + root, "BUNK_GUI_BIN=" + guiBinary(t), "OTHER=" + other,
+			"STOP=" + filepath.Join(dir, "stop"), "STOP2=" + filepath.Join(dir, "stop2")},
+		script: []string{
+			"wait tabs.#=2 selected_tab=1 focused.line=$",
+			// A job the user shows, which then fails: its pane stays.
+			"type " + run + `held -- sh -c 'until [ -e "$STOP" ]; do sleep 0.1; done; exit 3' &\r`,
+			`wait pane.2.job.ghost=true pane.0.badge_row~"● held "`,
+			"click-job-badge 1",
+			"wait job_peek.job=2",
+			"peek-button Show pane",
+			"wait job_peek=null pane.2.visible=true focused_pane=0",
+			// Two failed ghosts: one here, one in another checkout.
+			"type " + run + `bad -- sh -c 'exit 4'; (cd "$OTHER" && ` + run + `elsewhere -- sh -c 'exit 5')\r`,
+			`wait tab.1.jobs="✕ bad ✕ elsewhere" focused.line=$`,
+			`type touch "$STOP"\r`,
+			"wait pane.2.job.state=failed pane.2.visible=true",
+			"sleep 1500ms",
+			"wait pane.2.visible=true tab.1.panes.#=2",
+			// A success here supersedes the failures here, not the other.
+			"type " + run + `fix -- sh -c 'echo fixed-line'\r`,
+			"wait pane.0.screen~fixed-line focused.line=$",
+			`wait tab.1.panes.#=1 tab.1.jobs="✕ elsewhere"`,
+			// Back within the away delay: the failure stays.
+			"select-tab 2",
+			"wait selected_tab=2",
+			"sleep 1s",
+			"select-tab 1",
+			"wait selected_tab=1",
+			"sleep 2500ms",
+			`wait tab.1.jobs="✕ elsewhere"`,
+			// Away past it: the failure goes, a running job stays, and a
+			// job that fails then leaves nothing.
+			"type " + run + `long -- sh -c 'until [ -e "$STOP2" ]; do sleep 0.1; done' & sleep 4; ` + run + `late -- sh -c 'exit 6'; echo "late-exit-$?"\r`,
+			"select-tab 2",
+			`wait selected_tab=2 focused_pane=1 tab.1.jobs="●1"`,
+			"wait pane.0.screen~late-exit-6",
+			"sleep 500ms",
+			`wait tab.1.jobs="●1" tab.1.panes.#=2`,
+			// The running job succeeds there: it goes at once.
+			`type touch "$STOP2"\r`,
+			`wait tab.1.panes.#=1 tab.1.jobs=""`,
+			"select-tab 1",
+			"wait selected_tab=1 pane.0.badges.#=0",
+			"quit",
+		},
+	})
+}
+
 // TestGUIJobBadges: with jobs = "badges", the default, a job is a badge on its agent's
 // pane; a click on it peeks at the job's last lines, and Show pane opens
 // the job pane. A job that waits for input shows its pane by itself. A

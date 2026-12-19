@@ -186,6 +186,33 @@ func TestOpenRefuses(t *testing.T) {
 	}
 }
 
+// TestEndedAt: a job has ended once Run wrote its status, at that file's
+// time; a directory outside the root has no time.
+func TestEndedAt(t *testing.T) {
+	root := testRoot(t)
+	if err := Prepare(root); err != nil {
+		t.Fatal(err)
+	}
+	dir, err := create(root, Job{Token: "a", Argv: []string{"true"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if at, ok := EndedAt(root, dir); ok {
+		t.Errorf("running job ended at %v", at)
+	}
+	writeExit(dir, 3)
+	then := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(filepath.Join(dir, fileExit), then, then); err != nil {
+		t.Fatal(err)
+	}
+	if at, ok := EndedAt(root, dir); !ok || !at.Equal(then) {
+		t.Errorf("ended at %v, %v; want %v", at, ok, then)
+	}
+	if _, ok := EndedAt(filepath.Dir(root), dir); ok {
+		t.Error("a job outside the root has an end")
+	}
+}
+
 // TestRemoveStale: job directories a day old go, newer ones stay.
 func TestRemoveStale(t *testing.T) {
 	root := testRoot(t)

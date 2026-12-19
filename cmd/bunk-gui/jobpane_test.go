@@ -77,18 +77,92 @@ func TestReusedJobPane(t *testing.T) {
 	}
 }
 
-// TestParseJobDelays: --job-delays takes three durations; 0 turns one off.
+// TestParseJobDelays: --job-delays takes three or four durations; 0 turns
+// one off, and a missing fourth is 0.
 func TestParseJobDelays(t *testing.T) {
 	d, err := parseJobDelays(defaultJobDelays)
-	if err != nil || d != (jobDelays{2 * time.Second, 5 * time.Second, 1500 * time.Millisecond}) {
+	if err != nil || d != (jobDelays{2 * time.Second, 5 * time.Second, 1500 * time.Millisecond, time.Minute}) {
 		t.Errorf("default: %+v, %v", d, err)
 	}
 	if d, err := parseJobDelays("0, 0,0"); err != nil || d != (jobDelays{}) {
 		t.Errorf("zeros: %+v, %v", d, err)
 	}
-	for _, bad := range []string{"", "1s,2s", "1s,2s,3s,4s", "1s,-2s,3s", "1s,x,3s"} {
+	if d, err := parseJobDelays("1s,2s,3s,4s"); err != nil || d.away != 4*time.Second {
+		t.Errorf("four: %+v, %v", d, err)
+	}
+	for _, bad := range []string{"", "1s,2s", "1s,2s,3s,4s,5s", "1s,-2s,3s", "1s,x,3s", "1s,2s,3s,-4s"} {
 		if _, err := parseJobDelays(bad); err == nil {
 			t.Errorf("%q: no error", bad)
+		}
+	}
+}
+
+// TestSuperseded: a success supersedes a failure of the same agent's that
+// ended before it started, in the same directory or one inside or above
+// it; never a running job, a success, another agent's failure or one that
+// overlaps it. Without Run's times it goes by the window's.
+func TestSuperseded(t *testing.T) {
+	agent, other := &Pane{id: 1}, &Pane{id: 2}
+	t0 := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	at := func(m int) time.Time { return t0.Add(time.Duration(m) * time.Minute) }
+	failed := func(cwd string, from, to int) *jobPane {
+		return &jobPane{owner: agent, cwd: cwd, ended: true, exit: 2, cmdStart: at(from), cmdEnd: at(to)}
+	}
+	fix := &jobPane{owner: agent, cwd: "/src/bunk", ended: true, cmdStart: at(10), cmdEnd: at(12)}
+	for _, c := range []struct {
+		name string
+		f    *jobPane
+		want bool
+	}{
+		{"same directory", failed("/src/bunk", 0, 5), true},
+		{"ended as it started", failed("/src/bunk", 0, 10), true},
+		{"a directory inside", failed("/src/bunk/cmd/bunk-gui", 0, 5), true},
+		{"a directory above", failed("/src", 0, 5), true},
+		{"a sibling", failed("/src/bunk-other", 0, 5), false},
+		{"another checkout", failed("/tmp/wt/bunk", 0, 5), false},
+		{"no directory", failed("", 0, 5), false},
+		{"overlaps it", failed("/src/bunk", 0, 11), false},
+		{"after it", failed("/src/bunk", 13, 14), false},
+		{"another agent's", &jobPane{owner: other, cwd: "/src/bunk", ended: true, exit: 2, cmdEnd: at(5)}, false},
+		{"still running", &jobPane{owner: agent, cwd: "/src/bunk", cmdStart: at(0)}, false},
+		{"a success", &jobPane{owner: agent, cwd: "/src/bunk", ended: true, cmdEnd: at(5)}, false},
+		{"exit unknown", &jobPane{owner: agent, cwd: "/src/bunk", ended: true, exit: -1, cmdEnd: at(5)}, true},
+		{"itself", fix, false},
+		{"by the window's times", &jobPane{owner: agent, cwd: "/src/bunk", ended: true, exit: 2, end: at(5)}, false},
+	} {
+		if got := superseded(c.f, fix); got != c.want {
+			t.Errorf("%s: superseded %v, want %v", c.name, got, c.want)
+		}
+	}
+	// Without Run's times, the window's: the pane opened, job-attach exited.
+	byWindow := &jobPane{owner: agent, cwd: "/src/bunk", ended: true, start: at(10), end: at(12)}
+	if f := (&jobPane{owner: agent, cwd: "/src/bunk", ended: true, exit: 2, start: at(0), end: at(5)}); !superseded(f, byWindow) {
+		t.Error("by the window's times: not superseded")
+	}
+	if f := (&jobPane{owner: agent, cwd: "/src/bunk", ended: true, exit: 2, start: at(0), end: at(11)}); superseded(f, byWindow) {
+		t.Error("by the window's times, overlapping: superseded")
+	}
+}
+
+// TestRelatedDirs: the same directory, or one inside the other, by whole
+// path elements.
+func TestRelatedDirs(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"/src/bunk", "/src/bunk", true},
+		{"/src/bunk/", "/src/bunk", true},
+		{"/src/bunk/cmd", "/src/bunk", true},
+		{"/src", "/src/bunk/cmd", true},
+		{"/", "/src", true},
+		{"/src/bunk", "/src/bunk-gui", false},
+		{"/src/a", "/src/b", false},
+		{"", "/src", false},
+		{"", "", false},
+	} {
+		if got := relatedDirs(c.a, c.b); got != c.want {
+			t.Errorf("relatedDirs(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
 		}
 	}
 }
