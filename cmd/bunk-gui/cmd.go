@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"runtime"
+	rtdebug "runtime/debug"
 	"strings"
 	"time"
 
@@ -233,6 +234,9 @@ func runApp(cfg config, debug, trace bool) error {
 		})
 		logs.always("Listening on " + srv.Path())
 	}
+	// An abort in C code, such as libwayland-client's wl_abort, leaves a
+	// core dump with the C stack rather than only the Go one (wayland.go).
+	rtdebug.SetTraceback("crash")
 	a.app = adw.NewApplication(appID, gio.ApplicationNonUnique)
 	a.app.ConnectActivate(a.activate)
 	stopSignals := a.finishOnSignal()

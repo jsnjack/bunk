@@ -227,6 +227,8 @@ cmd/bunk-gui/       GTK4 GUI front end (own Go module; cgo; not built by make ch
                     directory as its own origin, the HTML sandbox policy
   webview.go        WebKitGTK views (cgo): one ephemeral session, the
                     navigation policy, the context menu, script evaluation
+  wayland.go        libwayland-client's messages to stderr (cgo), which GTK
+                    logs at debug level: wl_abort's reason before a crash
 packaging/          Desktop entry, icon, metainfo; fedora/ holds the RPM spec
 
 assets/             README pictures from TestGUIScreenshots: bunk-gui shots and

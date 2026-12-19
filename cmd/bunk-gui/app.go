@@ -176,6 +176,9 @@ var keyX = []byte{'x'}
 func (a *App) font() string { return fmt.Sprintf("%s %g", a.settings.Font, a.fontSize) }
 
 func (a *App) activate() {
+	if !logWayland() {
+		slog.Debug("wayland: libwayland-client is not loaded; its messages stay with GTK")
+	}
 	mons := gdk.DisplayGetDefault().Monitors()
 	a.monScale = 1
 	if mons.NItems() > 0 {

@@ -313,6 +313,10 @@ Agents ([docs/agent-internals.md](docs/agent-internals.md)):
   to `/tmp/bunk-gui.log`, truncated on start. gotk4 forwards GLib and GTK
   messages to `slog.Default`, so they follow the same levels, and the window
   tests fail on any `level=WARN` or `level=ERROR` line on stderr.
+  libwayland-client's messages, which GTK logs at debug level, go straight
+  to stderr as `bunk-gui: wayland: ...` (`wayland.go`): `wl_abort` writes
+  its reason there just before it aborts. The traceback level is `crash`,
+  so an abort in C code leaves a core dump for `coredumpctl`.
 - Both front ends log the notify socket as `Listening on <path>` whatever
   the log level: bunk-gui on stderr and in its trace log, bunk's TUI only in
   its log file.
